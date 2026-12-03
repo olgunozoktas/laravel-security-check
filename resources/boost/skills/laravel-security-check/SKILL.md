@@ -112,7 +112,8 @@ php artisan security:check --baseline=security-baseline.json            # new fi
 ```
 
 Commit the baseline file. Fix its entries over time; the report counts stale entries (findings that are fixed now),
-and `--generate-baseline` again writes a file without them. A baseline hides the old findings from CI, not from the team: say how many it holds.
+and `--generate-baseline` again writes a file without them. Read the stale count of a full scan: a `--diff` scan
+counts only the entries of the files that it read. A baseline hides the old findings from CI, not from the team: say how many it holds.
 
 ## CI
 
@@ -191,7 +192,10 @@ test for the check: a bad file gives the finding, a good file gives none.
 ## Common mistakes
 
 - **Reading the exit code only.** `0` with `--fail-on=high` still can hide medium findings. Read the report.
-- **`--diff` without the base ref in the clone.** The scan fails or scans nothing. Fetch the ref first.
+- **`--diff` without the base ref in the clone.** The scan exits `2`. Fetch the ref first.
+- **`--diff` with 0 changed files.** stderr says "0 files changed, so nothing was scanned", and the exit code is
+  `0`. That is not a pass: the branch is not checked out, or the ref is wrong. Check out the branch, or run the full
+  scan and say so.
 - **Ignoring a finding because the input "looks internal".** Check where the value comes from: a route parameter, a
   query string, a Livewire public property and a model column that a user can edit are all user input.
 - **Running only `--offline`.** Then no dependency advisory is checked. Run the network audits somewhere (CI or local).
