@@ -12,7 +12,7 @@ use Olgun\SecurityCheck\Severity;
 final class UnescapedBlade extends BaseFileCheck
 {
     /** A plain-text mail view: no HTML is rendered from it, so {!! !!} is the normal way to print text there. */
-    private const PLAIN_TEXT_MAIL = '#(?:[-_.](?:text|plain)\.blade\.php$|(?:^|/)(?:mail|emails?)/(?:.+/)?(?:text|plain)/)#';
+    private const PLAIN_TEXT_MAIL = '#(?:^|/)(?:mail|emails?)/(?:.+/)?(?:(?:text|plain)/|[^/]*[-_.](?:text|plain)\.blade\.php$)#';
 
     /** Output that no user controls: a framework helper, a number, a literal URL or translation, or a component bag. */
     private const SAFE_INNER = '/^(?:csrf_field\(\s*\)|method_field\(\s*[\'"]\w+[\'"]\s*\)|config\([^()]*\)'

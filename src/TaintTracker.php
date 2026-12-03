@@ -57,7 +57,7 @@ final class TaintTracker
                 $var = $m[1];
                 $rhs = $m[2];
 
-                if (preg_match(self::SANITIZER, $rhs) === 1 || preg_match(self::TERNARY_LITERAL, $rhs) === 1 || preg_match(self::OWN_ROUTE, $rhs) === 1) {
+                if (preg_match(self::SANITIZER, $rhs) === 1 || preg_match(self::TERNARY_LITERAL, $rhs) === 1 || self::isOwnRouteOnly($rhs)) {
                     unset($tainted[$var]);
 
                     continue;
@@ -71,6 +71,38 @@ final class TaintTracker
         }
 
         return $map;
+    }
+
+    /**
+     * True when the whole right side is one call of the app's router (`route('x', $id);`): nothing is joined to it,
+     * so `route('x').$next` or `route('x') ?? $next` stays tainted.
+     */
+    private static function isOwnRouteOnly(string $rhs): bool
+    {
+        if (preg_match(self::OWN_ROUTE, $rhs, $m) !== 1) {
+            return false;
+        }
+        $depth = 0;
+        $quote = '';
+        $len = strlen($rhs);
+        for ($p = strlen($m[0]) - 1; $p < $len; $p++) {
+            $c = $rhs[$p];
+            if ($quote !== '') {
+                if ($c === '\\') {
+                    $p++;
+                } elseif ($c === $quote) {
+                    $quote = '';
+                }
+            } elseif ($c === '"' || $c === "'") {
+                $quote = $c;
+            } elseif ($c === '(') {
+                $depth++;
+            } elseif ($c === ')' && --$depth === 0) {
+                return preg_match('/^\s*;?\s*$/', substr($rhs, $p + 1)) === 1;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -21,8 +21,11 @@ final class LoginThrottle extends BaseCheck
     public function run(Context $context): array
     {
         // Starter kits limit the login inside the form request or the Livewire form (LoginRequest::ensureIsNotRateLimited).
-        if ($context->files->grepPhp($context->files->list(['app', 'resources/views'], ['.php']), '/RateLimiter::(?:tooManyAttempts|attempt|hit)\(|ensureIsNotRateLimited/') !== []) {
-            return [];
+        // A limiter counts only in login code: one on an export or an API call does not protect the password form.
+        foreach ($context->files->grepPhp($context->files->list(['app', 'resources/views'], ['.php']), '/RateLimiter::(?:tooManyAttempts|attempt|hit)\(|ensureIsNotRateLimited/') as [$hitFile]) {
+            if (preg_match('/login|auth(?!or)/i', $hitFile) === 1 || preg_match('/login|Login|authenticat|Auth::attempt|->attempt\s*\(/', $context->files->text($hitFile)) === 1) {
+                return [];
+            }
         }
         $out = [];
         foreach ($context->router()->getRoutes()->getRoutes() as $route) {

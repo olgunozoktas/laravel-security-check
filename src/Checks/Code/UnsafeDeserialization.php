@@ -30,14 +30,21 @@ final class UnsafeDeserialization extends BaseFileCheck
         foreach ($masked as $i => $line) {
             $ln = $i + 1;
             $code = $raw[$i] ?? $line;
-            if (preg_match('/(?<![\w>:$])unserialize\s*\(/', $line, $m, PREG_OFFSET_CAPTURE) === 1) {
-                // The options array often stands on the next lines: read the statement up to its `;`.
-                $statement = substr($line, $m[0][1]);
-                for ($k = $i + 1; ! str_contains($statement, ';') && $k < min(count($masked), $i + 10); $k++) {
-                    $statement .= "\n".$masked[$k];
-                }
-                if (preg_match('/[\'"]allowed_classes[\'"]\s*=>\s*(?:false\b|\[|array\s*\()/i', $statement) !== 1) {
-                    $out[] = $this->finding(Severity::High, 'unserialize() without [\'allowed_classes\' => false] can instantiate arbitrary PHP classes and execute POP gadget chains.', 'Use json_decode() for structured data, or pass [\'allowed_classes\' => false] to unserialize() and never unserialize untrusted input.', $file, $ln, $code);
+            if (preg_match_all('/(?<![\w>:$])unserialize\s*\(/', $line, $all, PREG_OFFSET_CAPTURE) > 0) {
+                foreach ($all[0] as [, $offset]) {
+                    // The options array often stands on the next lines: read the statement up to its `;`, and no further.
+                    $statement = substr($line, $offset);
+                    for ($k = $i + 1; ! str_contains($statement, ';') && $k < min(count($masked), $i + 10); $k++) {
+                        $statement .= "\n".$masked[$k];
+                    }
+                    $end = strpos($statement, ';');
+                    if ($end !== false) {
+                        $statement = substr($statement, 0, $end);
+                    }
+                    if (preg_match('/[\'"]allowed_classes[\'"]\s*=>\s*(?:false\b|\[|array\s*\()/i', $statement) !== 1) {
+                        $out[] = $this->finding(Severity::High, 'unserialize() without [\'allowed_classes\' => false] can instantiate arbitrary PHP classes and execute POP gadget chains.', 'Use json_decode() for structured data, or pass [\'allowed_classes\' => false] to unserialize() and never unserialize untrusted input.', $file, $ln, $code);
+                        break; // One finding per line.
+                    }
                 }
             }
             if (preg_match('/phar:\/\/.*(?:\$\w+|\.\s*\$)/', $line) === 1) {
