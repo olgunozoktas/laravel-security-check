@@ -7,7 +7,7 @@ namespace Olgun\SecurityCheck;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 
-/** What a check may read: the app's base path, its environment, its config, its routes and its source files. */
+/** What a check may read: the app's base path, environment, config, routes, strict/offline flags and source files. */
 final class Context
 {
     public readonly SourceFiles $files;
@@ -18,16 +18,27 @@ final class Context
     /** @var array<string, mixed>|null */
     private ?array $packageData = null;
 
+    /**
+     * @param  list<string>|null  $onlyFiles  Optional file allow-list for `--diff` / `--staged` scans
+     */
     public function __construct(
         public readonly Application $app,
         public readonly bool $offline = false,
+        public readonly bool $strict = false,
+        public readonly ?array $onlyFiles = null,
+        private readonly ?string $todayOverride = null,
     ) {
-        $this->files = new SourceFiles(rtrim($app->basePath(), '/'));
+        $this->files = new SourceFiles(rtrim($app->basePath(), '/'), $onlyFiles);
     }
 
     public function base(): string
     {
         return rtrim($this->app->basePath(), '/');
+    }
+
+    public function today(): string
+    {
+        return $this->todayOverride ?? gmdate('Y-m-d');
     }
 
     public function environment(): string
@@ -153,5 +164,14 @@ final class Context
             $this->frontendFiles(),
             static fn (string $f): bool => str_ends_with($f, '.vue') || str_ends_with($f, '.svelte'),
         ));
+    }
+
+    /** Stable fingerprint of config + strict mode for ResultCache invalidation. */
+    public function cacheFingerprint(): string
+    {
+        return hash('sha256', json_encode([
+            'strict' => $this->strict,
+            'config' => $this->config('security-check', []),
+        ]));
     }
 }

@@ -31,6 +31,8 @@ final class Report
         private readonly int $large = 0,
         private readonly int $suppressed = 0,
         private readonly int $durationMs = 0,
+        private readonly int $baselined = 0,
+        private readonly int $staleBaseline = 0,
     ) {}
 
     /** @return list<Finding> */
@@ -68,6 +70,16 @@ final class Report
     public function durationMs(): int
     {
         return $this->durationMs;
+    }
+
+    public function baselined(): int
+    {
+        return $this->baselined;
+    }
+
+    public function staleBaseline(): int
+    {
+        return $this->staleBaseline;
     }
 
     /** @return array<string, int> */

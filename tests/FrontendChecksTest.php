@@ -172,3 +172,33 @@ it('reports insecure iframes and unsafe target="_blank" links', function () {
     expect(severities(check(Frontend\InsecureIframe::class, ['resources/js/Embed.tsx' => $tsx])))->toBe(['medium', 'low']);
     expect(severities(check(Frontend\UnsafeTargetBlank::class, ['resources/js/Embed.tsx' => $tsx])))->toBe(['medium', 'low']);
 });
+
+it('reports Vite production source maps enabled and accepts false or hidden', function () {
+    expect(severities(check(Frontend\ViteSourceMaps::class, ['vite.config.ts' => "export default { build: { sourcemap: true } };\n"])))->toBe(['medium']);
+    expect(check(Frontend\ViteSourceMaps::class, ['vite.config.ts' => "export default { build: { sourcemap: 'hidden' } };\n"]))->toBe([]);
+});
+
+it('reports external CDN scripts/styles missing Subresource Integrity while skipping SRI-tagged and dynamic loaders', function () {
+    $blade = implode("\n", [
+        '<script src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>',
+        '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.css">',
+        '<script src="https://cdn.jsdelivr.net/npm/chart.js" integrity="sha384-abc123" crossorigin="anonymous"></script>',
+        '<script src="https://js.stripe.com/v3/"></script>',
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">',
+    ]);
+    expect(severities(check(Frontend\SubresourceIntegrity::class, ['resources/views/app.blade.php' => $blade])))->toBe(['low', 'low']);
+});
+
+it('reports Zustand/Redux/Pinia store persistence containing auth tokens or secrets', function () {
+    $bad = "export const useAuth = create(persist((set) => ({ accessToken: null, setToken: (t) => set({ accessToken: t }) }), { name: 'auth' }));\n";
+    $good = "export const useTheme = create(persist((set) => ({ mode: 'dark' }), { name: 'theme' }));\n";
+    expect(severities(check(Frontend\StorePersistSecrets::class, ['resources/js/store.ts' => $bad])))->toBe(['medium']);
+    expect(check(Frontend\StorePersistSecrets::class, ['resources/js/store.ts' => $good]))->toBe([]);
+});
+
+it('reports fetch/axios sending credentials to query/hash/referrer tainted URLs', function () {
+    $bad = "fetch(searchParams.get('endpoint'), { credentials: 'include' });\naxios.get(location.hash.slice(1), { withCredentials: true });\n";
+    $good = "fetch('/api/profile', { credentials: 'same-origin' });\n";
+    expect(severities(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $bad])))->toBe(['high', 'high']);
+    expect(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $good]))->toBe([]);
+});

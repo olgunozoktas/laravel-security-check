@@ -4,9 +4,10 @@
 declare(strict_types=1);
 
 /*
- * The checks of laravel-security-check on an app that does not have the package: it boots the app read-only
- * (bootstrap/app.php, the console kernel's bootstrap), loads this package's classes beside it, and changes nothing.
- * Usage: bin/security-check <app folder> [--only=a,b] [--except=c] [--fail-on=medium] [--format=text|json|sarif|github] [--json] [--offline] [--list]
+ * Standalone CLI for laravel-security-check: boots a Laravel app read-only (bootstrap/app.php) and runs all checks.
+ * Usage: bin/security-check <app folder> [--only=a,b] [--except=c] [--fail-on=medium] [--format=text|json|sarif|github]
+ *        [--json] [--strict] [--offline] [--diff=<ref>] [--staged] [--baseline=<file>] [--generate-baseline=<file>]
+ *        [--cache] [--list]
  * Exit 1: a finding at or above --fail-on; 0: none; 2: a wrong argument or an app that does not boot.
  */
 
@@ -18,20 +19,22 @@ $options = [
     'fail-on' => 'medium',
     'format' => 'text',
     'json' => false,
+    'strict' => false,
     'offline' => false,
+    'diff' => '',
+    'staged' => false,
+    'baseline' => '',
+    'generate-baseline' => '',
+    'cache' => false,
     'list' => false,
 ];
 foreach ($args as $arg) {
-    if (preg_match('/^--(only|except|fail-on|format)=(.*)$/', $arg, $m)) {
+    if (preg_match('/^--(only|except|fail-on|format|diff|baseline|generate-baseline)=(.*)$/', $arg, $m)) {
         $options[$m[1]] = $m[2];
-    } elseif ($arg === '--json') {
-        $options['json'] = true;
-    } elseif ($arg === '--offline') {
-        $options['offline'] = true;
-    } elseif ($arg === '--list') {
-        $options['list'] = true;
+    } elseif (in_array($arg, ['--json', '--strict', '--offline', '--staged', '--cache', '--list'], true)) {
+        $options[substr($arg, 2)] = true;
     } elseif ($arg === '-h' || $arg === '--help') {
-        fwrite(STDOUT, "Usage: security-check <app folder> [--only=config,database,code,livewire,alpine,frontend,dependencies] [--except=...] [--fail-on=high|medium|low|info] [--format=text|json|sarif|github] [--json] [--offline] [--list]\n");
+        fwrite(STDOUT, "Usage: security-check <app folder> [--only=...] [--except=...] [--fail-on=high|medium|low|info] [--format=text|json|sarif|github] [--json] [--strict] [--offline] [--diff=<ref>] [--staged] [--baseline=<file>] [--generate-baseline=<file>] [--cache] [--list]\n");
         exit(0);
     } else {
         $path = $arg;
@@ -59,13 +62,22 @@ $laravel = require "$app/bootstrap/app.php";
 $laravel->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $laravel['config']->set('security-check', array_replace(require __DIR__.'/../config/security-check.php', (array) $laravel['config']->get('security-check', [])));
 
-$context = new Olgun\SecurityCheck\Context($laravel, (bool) $options['offline']);
+$onlyFiles = null;
+if ($options['staged'] || $options['diff'] !== '') {
+    $onlyFiles = Olgun\SecurityCheck\GitDiff::changedFiles($app, $options['diff'] !== '' ? (string) $options['diff'] : null, (bool) $options['staged']);
+    if ($onlyFiles === null) {
+        fwrite(STDERR, "security-check: unable to resolve changed files via git\n");
+        exit(2);
+    }
+}
+
+$context = new Olgun\SecurityCheck\Context($laravel, (bool) $options['offline'], (bool) $options['strict'], $onlyFiles);
 $runner = new Olgun\SecurityCheck\Runner();
 
 if ($options['list']) {
     foreach ($runner->listChecks($context) as $check) {
         $summary = $check instanceof Olgun\SecurityCheck\BaseCheck ? $check->summary() : '';
-        fwrite(STDOUT, sprintf("%-13s %-30s %s\n", $check->group(), $check->name(), $summary));
+        fwrite(STDOUT, sprintf("%-13s %-32s %s\n", $check->group(), $check->name(), $summary));
     }
     exit(0);
 }
@@ -84,6 +96,34 @@ if (! in_array($format, Olgun\SecurityCheck\Report::FORMATS, true)) {
 
 $only = array_values(array_filter(array_map('trim', explode(',', (string) $options['only']))));
 $except = array_values(array_filter(array_map('trim', explode(',', (string) $options['except']))));
-$report = $runner->run($context, $only, $except);
+
+$cache = null;
+if ($options['cache']) {
+    $cacheRel = (string) $context->config('security-check.cache_path', 'storage/framework/cache/security-check.json');
+    $cachePath = str_starts_with($cacheRel, '/') ? $cacheRel : $app.'/'.$cacheRel;
+    $cache = new Olgun\SecurityCheck\ResultCache($cachePath, $context->cacheFingerprint());
+}
+
+if ($options['generate-baseline'] !== '') {
+    $gen = (string) $options['generate-baseline'];
+    $target = str_starts_with($gen, '/') ? $gen : $app.'/'.$gen;
+    $report = $runner->run($context, $only, $except, null, $cache);
+    Olgun\SecurityCheck\Baseline::write($target, $report->findings());
+    fwrite(STDOUT, sprintf("Wrote %d findings to baseline %s.\n", count($report->findings()), $gen));
+    exit(0);
+}
+
+$baseline = null;
+if ($options['baseline'] !== '') {
+    $b = (string) $options['baseline'];
+    $bPath = str_starts_with($b, '/') ? $b : $app.'/'.$b;
+    if (! is_file($bPath)) {
+        fwrite(STDERR, "security-check: baseline file not found: $b\n");
+        exit(2);
+    }
+    $baseline = Olgun\SecurityCheck\Baseline::load($bPath);
+}
+
+$report = $runner->run($context, $only, $except, $baseline, $cache);
 fwrite(STDOUT, $report->format($format)."\n");
 exit($report->failsAt($floor) ? 1 : 0);

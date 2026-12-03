@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Olgun\SecurityCheck\Checks\Code;
 
-use Olgun\SecurityCheck\BaseCheck;
+use Olgun\SecurityCheck\BaseFileCheck;
 use Olgun\SecurityCheck\Context;
 use Olgun\SecurityCheck\Severity;
 
 /** Disabling TLS certificate verification in Laravel HTTP client, Guzzle, cURL or PHP streams enables active MITM attacks. */
-final class InsecureTls extends BaseCheck
+final class InsecureTls extends BaseFileCheck
 {
     private const PATTERNS = [
         '/->withoutVerifying\s*\(\s*\)|Http::withoutVerifying\s*\(\s*\)/',
@@ -21,31 +21,25 @@ final class InsecureTls extends BaseCheck
 
     public function group(): string { return 'code'; }
 
-    public function run(Context $context): array
+    public function files(Context $context): array
     {
+        return $context->files->list(['app', 'routes', 'config'], ['.php']);
+    }
+
+    public function checkFile(string $file, Context $context): array
+    {
+        if (preg_match('/withoutVerifying|CURLOPT_SSL_VERIFY|verify_peer|[\'"]verify[\'"]/', $context->files->text($file)) !== 1) {
+            return [];
+        }
+        $masked = $context->files->phpLines($file);
+        $raw = $context->files->lines($file);
         $out = [];
-        $files = $context->files->list(['app', 'routes', 'config'], ['.php']);
 
-        foreach ($files as $file) {
-            if (preg_match('/withoutVerifying|CURLOPT_SSL_VERIFY|verify_peer|[\'"]verify[\'"]/', $context->files->text($file)) !== 1) {
-                continue;
-            }
-            $masked = $context->files->phpLines($file);
-            $raw = $context->files->lines($file);
-
-            foreach ($masked as $i => $line) {
-                foreach (self::PATTERNS as $pattern) {
-                    if (preg_match($pattern, $line) === 1) {
-                        $out[] = $this->finding(
-                            Severity::High,
-                            'TLS certificate verification is disabled: outbound requests and credentials can be intercepted by a man-in-the-middle.',
-                            'Remove withoutVerifying() / verify => false and fix the CA bundle (or only bypass verification conditionally in local environments).',
-                            $file,
-                            $i + 1,
-                            $raw[$i] ?? $line,
-                        );
-                        break;
-                    }
+        foreach ($masked as $i => $line) {
+            foreach (self::PATTERNS as $pattern) {
+                if (preg_match($pattern, $line) === 1) {
+                    $out[] = $this->finding(Severity::High, 'TLS certificate verification is disabled: outbound requests and credentials can be intercepted by a man-in-the-middle.', 'Remove withoutVerifying() / verify => false and fix the CA bundle (or only bypass verification conditionally in local environments).', $file, $i + 1, $raw[$i] ?? $line);
+                    break;
                 }
             }
         }

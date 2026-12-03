@@ -13,6 +13,11 @@ final class LoginThrottle extends BaseCheck
 {
     public function group(): string { return 'code'; }
 
+    public function appliesToDiff(array $changedFiles): bool
+    {
+        return self::anyPathPrefix($changedFiles, ['routes/', 'bootstrap/', 'app/Http/Requests/', 'app/Http/Controllers/Auth/']);
+    }
+
     public function run(Context $context): array
     {
         // Starter kits limit the login inside the form request or the Livewire form (LoginRequest::ensureIsNotRateLimited).

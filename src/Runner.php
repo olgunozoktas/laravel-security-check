@@ -5,11 +5,29 @@ declare(strict_types=1);
 namespace Olgun\SecurityCheck;
 
 /**
- * Facade that coordinates check discovery, filtering (`--only`, `--except`, `disabled_checks`, `--offline`),
- * execution, inline/path suppression, timing and report creation for both the Artisan command and standalone CLI.
+ * Facade that coordinates check discovery, filtering (`--only`, `--except`, `disabled_checks`, `--offline`, `--strict`),
+ * Visitor execution with optional ResultCache, inline/path suppression, baseline filtering, timing and report creation.
  */
 final class Runner
 {
+    /** Defense-in-depth checks whose Low findings are elevated to Medium in `--strict` mode. */
+    private const STRICT_ELEVATED = [
+        'auth-config',
+        'database-config-hardening',
+        'dependency-lockfiles',
+        'file-upload-config',
+        'insecure-iframe',
+        'mass-assignment',
+        'post-message-origin',
+        'security-headers',
+        'sensitive-columns-exposure',
+        'subresource-integrity',
+        'trusted-proxies',
+        'unsafe-target-blank',
+        'unvalidated-uploads',
+        'url-binding',
+    ];
+
     public function __construct(
         private readonly CheckRegistry $registry = new CheckRegistry(),
         private readonly IgnoreFilter $ignore = new IgnoreFilter(),
@@ -19,12 +37,26 @@ final class Runner
      * @param  list<string>  $only  Groups or check names to include (empty = all)
      * @param  list<string>  $except  Groups or check names to exclude
      */
-    public function run(Context $context, array $only = [], array $except = []): Report
-    {
+    public function run(
+        Context $context,
+        array $only = [],
+        array $except = [],
+        ?Baseline $baseline = null,
+        ?ResultCache $cache = null,
+    ): Report {
         $started = hrtime(true);
         $checks = $this->select($context, $only, $except);
-        [$rawFindings, $skipped] = $this->registry->run($checks, $context);
+        [$rawFindings, $skipped] = $this->registry->run($checks, $context, $cache);
+        if ($context->strict) {
+            $rawFindings = $this->applyStrictElevation($rawFindings);
+        }
         [$findings, $suppressed] = $this->ignore->filter($rawFindings, $context);
+        $baselined = 0;
+        $staleBaseline = 0;
+        if ($baseline !== null) {
+            [$findings, $baselined, $staleBaseline] = $baseline->filter($findings);
+        }
+        usort($findings, static fn (Finding $a, Finding $b): int => [$b->severity->rank(), $a->check, $a->file ?? '', $a->line ?? 0] <=> [$a->severity->rank(), $b->check, $b->file ?? '', $b->line ?? 0]);
         $durationMs = (int) round((hrtime(true) - $started) / 1_000_000);
 
         return new Report(
@@ -35,6 +67,8 @@ final class Runner
             $context->files->largeCount(),
             $suppressed,
             $durationMs,
+            $baselined,
+            $staleBaseline,
         );
     }
 
@@ -69,5 +103,20 @@ final class Runner
     public function listChecks(Context $context): array
     {
         return $this->registry->all($context);
+    }
+
+    /**
+     * @param  list<Finding>  $findings
+     * @return list<Finding>
+     */
+    private function applyStrictElevation(array $findings): array
+    {
+        return array_map(static function (Finding $f): Finding {
+            if ($f->severity === Severity::Low && in_array($f->check, self::STRICT_ELEVATED, true)) {
+                return new Finding($f->check, Severity::Medium, $f->message, $f->remedy, $f->file, $f->line, $f->code);
+            }
+
+            return $f;
+        }, $findings);
     }
 }
