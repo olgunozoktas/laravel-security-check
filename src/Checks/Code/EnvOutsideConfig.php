@@ -31,7 +31,7 @@ final class EnvOutsideConfig extends BaseFileCheck
         $out = [];
 
         foreach ($maskedLines as $i => $masked) {
-            if (preg_match('/(?<![\w>:$])env\(\s*[\'"]/', $masked) === 1) {
+            if (preg_match('/(?<![\w>:$@])env\(\s*[\'"]/', $masked) === 1) {
                 $out[] = $this->finding(Severity::Low, 'env() outside config/: after php artisan config:cache it returns null.',
                     'Read it in a config file (\'key\' => env(\'X\')) and use config(\'file.key\') in the code.', $file, $i + 1, $rawLines[$i] ?? $masked);
             }

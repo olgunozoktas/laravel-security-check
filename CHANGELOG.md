@@ -25,6 +25,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Improved
 - **Full Visitor & `--cache` coverage**: converted `SecretsInCode` (via `PostFileCheck`), `DestructiveMigrations`, `FrontendEnvLeak`, `InertiaSharedPropsLeak`, and all 10 single-file Livewire checks (`LivewireFileCheck`) into `FileCheck` visitors so unchanged files are served directly from `ResultCache`.
+- **False-positive calibrations**:
+  - `command-injection` and `variable-overwrite` ignore PHP method declarations (`function system()`, `function extract()`) and prior-line `escapeshellarg()` command builders.
+  - `env-outside-config` ignores Blade's `@env(...)` directive.
+  - `webhook-signature` recognizes `::verifies($request)` / `verifySignature()` helper calls.
+  - `TaintTracker` clears taint on ternary string-literal allow-lists, inline `preg_match()` guards, and typed FormRequest helper methods.
 
 ## [0.2.0] - 2026-12-03
 

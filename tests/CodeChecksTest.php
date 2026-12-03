@@ -78,7 +78,10 @@ it('reports a POST form without @csrf, skips Livewire/Alpine forms and Blade com
 
 it('reports env() outside config/ and ignores comments and quoted docs strings', function () {
     $php = "<?php\n// Never call env('COMMENTED')\n\$msg = \"Do not use env('IN_STRING')\";\n\$k = env('API_KEY');\n\$c = config('services.key');\n";
-    expect(check(Code\EnvOutsideConfig::class, ['app/A.php' => $php]))->toBe([['low', 'app/A.php', 4]]);
+    expect(check(Code\EnvOutsideConfig::class, [
+        'app/A.php' => $php,
+        'resources/views/app.blade.php' => "@env('local')\n  <span>local</span>\n@endenv\n",
+    ]))->toBe([['low', 'app/A.php', 4]]);
 });
 
 it('reports live secrets and remote DB credentials in PHP and JS, skipping placeholders and localhost', function () {
@@ -115,6 +118,9 @@ it('reports OS command injection and accepts argument arrays or escapeshellarg()
     $good = "<?php\n"
         ."Process::run(['git', 'show', \$ref]);\n"
         ."exec('ls ' . escapeshellarg(\$dir));\n"
+        ."\$command = sprintf('git -C %s status', escapeshellarg(\$dir));\n"
+        ."@exec(\$command . ' 2>/dev/null', \$out, \$code);\n"
+        ."class Health { private function system(array \$base): array { return \$base; } }\n"
         ."shell_exec('uptime');\n"
         ."\$msg = \"Use `{\$key}` in markdown and `\$disk` docs\";\n";
     expect(severities(check(Code\CommandInjection::class, ['app/A.php' => $bad])))->toBe(['high', 'medium', 'high', 'medium']);
@@ -242,7 +248,11 @@ it('reports non-expiring URL::signedRoute() for sensitive flows and accepts temp
 
 it('reports variable overwrite via extract() without EXTR_SKIP or 1-arg parse_str()', function () {
     $bad = "<?php\nextract(\$request->all());\nparse_str(\$query);\n";
-    $good = "<?php\nextract(\$safe, EXTR_SKIP);\nparse_str(\$query, \$out);\nparse_str((string) parse_url(\$url, PHP_URL_QUERY), \$parsed);\n";
+    $good = "<?php\n"
+        ."class Extractor { public function extract(array \$links): array { return \$links; } }\n"
+        ."extract(\$safe, EXTR_SKIP);\n"
+        ."parse_str(\$query, \$out);\n"
+        ."parse_str((string) parse_url(\$url, PHP_URL_QUERY), \$parsed);\n";
     expect(severities(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $bad])))->toBe(['high', 'high']);
     expect(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $good]))->toBe([]);
 });
@@ -261,12 +271,15 @@ it('reports webhook routes whose controller has no signature verification', func
     $dir = makeApp([
         'app/Http/Controllers/UnsignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass UnsignedWebhookController { public function __invoke() { return 'ok'; } }\n",
         'app/Http/Controllers/SignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass SignedWebhookController { public function __invoke() { return hash_equals('a', 'b'); } }\n",
+        'app/Http/Controllers/HelperVerifiedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass HelperVerifiedWebhookController { public function __invoke(\$request) { if (! WebhookVerifier::verifies(\$request)) abort(403); return 'ok'; } }\n",
     ]);
     require_once $dir.'/app/Http/Controllers/UnsignedWebhookController.php';
     require_once $dir.'/app/Http/Controllers/SignedWebhookController.php';
+    require_once $dir.'/app/Http/Controllers/HelperVerifiedWebhookController.php';
 
     Route::post('stripe/webhook', App\Http\Controllers\UnsignedWebhookController::class);
     Route::post('github/webhook', App\Http\Controllers\SignedWebhookController::class);
+    Route::post('webhooks/media', App\Http\Controllers\HelperVerifiedWebhookController::class);
 
     $check = app(Code\WebhookSignature::class);
     $found = $check->run(new Olgun\SecurityCheck\Context(app()));

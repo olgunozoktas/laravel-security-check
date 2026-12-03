@@ -34,7 +34,8 @@ final class CommandInjection extends BaseFileCheck
         $taint = $context->files->phpTaint($file);
         $out = [];
 
-        foreach ($context->files->phpLines($file) as $i => $line) {
+        $phpLines = $context->files->phpLines($file);
+        foreach ($phpLines as $i => $line) {
             $ln = $i + 1;
             $code = $raw[$i] ?? $line;
 
@@ -51,6 +52,10 @@ final class CommandInjection extends BaseFileCheck
                 continue;
             }
 
+            if (preg_match('/\bfunction\s+(?:exec|shell_exec|system|passthru|popen|proc_open|pcntl_exec)\s*\(/i', $line) === 1) {
+                continue;
+            }
+
             $arg = null;
             if (preg_match(self::SHELL_FN, $line, $m) === 1) {
                 $arg = $m[1];
@@ -62,6 +67,13 @@ final class CommandInjection extends BaseFileCheck
             }
             if (str_contains($arg, 'escapeshellarg(') && preg_match('/"[^"]*\{?\$\w+/', $arg) !== 1) {
                 continue;
+            }
+            // If the command string variable was built via escapeshellarg() right above (e.g. sprintf('git %s', escapeshellarg($dir))), skip.
+            if (preg_match('/^\s*(\$[a-zA-Z_]\w*)(?:\s*\.\s*[\'"][^\'"]*[\'"])?\s*(?:,|\))/', $arg, $vm) === 1) {
+                $prior = implode("\n", array_slice($phpLines, max(0, $i - 10), min(10, $i)));
+                if (str_contains($prior, $vm[1].' =') && str_contains($prior, 'escapeshellarg(')) {
+                    continue;
+                }
             }
 
             $live = preg_match('/\$request\b|request\s*\(|\$_(?:GET|POST|REQUEST|COOKIE)\b/', $arg) === 1
