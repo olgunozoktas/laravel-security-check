@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **4 new security checks (100 -> 104 checks total)**:
+  - `weak-password-rules` (code, CWE-521): a new-password rule that accepts fewer than 8 characters (`min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, a Livewire `#[Validate]` on `$password`).
+  - `unsafe-markdown` (code, CWE-79): `Str::markdown()`, `Str::inlineMarkdown()`, `str($x)->markdown()` or a CommonMark converter without `'html_input' => 'strip'` and `'allow_unsafe_links' => false`. High when the text comes from the request.
+  - `regex-injection` (code, CWE-1333): a `preg_*()` or `Str::match()` pattern that holds request data without `preg_quote()`.
+  - `trusted-hosts` (config, CWE-640, Low; Medium in `--strict`): password reset routes without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`.
+- `public-files` reports `public/hot` in production (Medium): `@vite` then loads every script from the Vite dev server.
+
 ### Improved
 - **About 2.6x faster cold scans, with the same findings** (a 3,097-file app: 3.6 s to 1.4 s, median of 3 runs):
   - One `token_get_all()` pass per PHP file gives the comment-stripped view, the comment-and-string-stripped view and the backtick shell lines (`SourceMasker::scanPhp()`). It copies runs of the source and splices only at comments and strings.
@@ -25,7 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `session-fixation` checks a login form request against the controller or action that type-hints it, and accepts `flush()` + `regenerate()` on logout.
   - `sensitive-columns-exposure` reports `role`/`permission`/`admin` in `$fillable` only on account and membership models.
   - `weak-cryptography` and `js-weak-random` match secret names by whole word parts (`SecretName`): `$shipping` is no longer a "pin", `$footprint` no longer an "otp".
-  - `app-key` wants the key length of `app.cipher` (16 bytes for AES-128, 32 for AES-256).
+  - `app-key` wants the key length of `app.cipher` (16 bytes for AES-128, 32 for AES-256); its `--explain` text says so too.
   - `forms-without-csrf` reads a `<form>` tag over several lines and the whole form, not 30 lines.
   - `broadcast-channels`, `horizon-telescope-auth` and `weak-authorization` read an arrow function with a return type (`fn (User $u): bool => true`).
   - `debug-leftovers` skips a method definition named `dump()` or `dd()`.

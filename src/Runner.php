@@ -24,6 +24,7 @@ final class Runner
         'sensitive-columns-exposure',
         'sensitive-endpoint-throttle',
         'subresource-integrity',
+        'trusted-hosts',
         'trusted-proxies',
         'unsafe-target-blank',
         'unvalidated-uploads',
