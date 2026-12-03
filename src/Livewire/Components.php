@@ -23,6 +23,29 @@ final class Components
     /** @var WeakMap<Context, list<string>>|null */
     private static ?WeakMap $filesCache = null;
 
+    private static ?string $lastCheckFile = null;
+
+    private static bool $lastIsComponent = false;
+
+    /** Fast single-file predicate with single-file hot cache for the Visitor loop. */
+    public static function isComponentFile(Context $context, string $file): bool
+    {
+        $cacheKey = spl_object_id($context).':'.$file;
+        if (self::$lastCheckFile === $cacheKey) {
+            return self::$lastIsComponent;
+        }
+        self::$lastCheckFile = $cacheKey;
+        if (! str_contains($context->files->text($file), 'Component')) {
+            return self::$lastIsComponent = false;
+        }
+        $text = $context->files->phpText($file);
+
+        return self::$lastIsComponent = (
+            preg_match('/\bextends\s+(?:\\\\?Livewire\\\\(?:Volt\\\\)?)?Component\b/', $text) === 1
+            || str_contains($text, 'new class extends Component')
+        );
+    }
+
     /** @return list<string> the relative paths of the files that hold a component */
     public static function files(Context $context): array
     {
@@ -33,11 +56,7 @@ final class Components
 
         $out = [];
         foreach ($context->files->list(['app', 'resources/views'], ['.php']) as $file) {
-            if (! str_contains($context->files->text($file), 'Component')) {
-                continue;
-            }
-            $text = $context->files->phpText($file);
-            if (preg_match('/\bextends\s+(?:\\\\?Livewire\\\\(?:Volt\\\\)?)?Component\b/', $text) === 1 || str_contains($text, 'new class extends Component')) {
+            if (self::isComponentFile($context, $file)) {
                 $out[] = $file;
             }
         }

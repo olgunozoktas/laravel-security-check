@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to `olgunozoktas/laravel-security-check` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.0] - 2026-12-03
+
+### Added
+- **10 new security checks (90 -> 100 checks total)**:
+  - `code`: `filament-admin-access`, `horizon-telescope-auth`, `octane-state-leak`, `sensitive-endpoint-throttle`, `env-auth-bypass`.
+  - `config`: `graphql-security`, `oauth-sanctum-wildcard`.
+  - `database`: `multi-tenancy-bypass`, `backup-storage-security`.
+  - `frontend`: `js-prototype-pollution`.
+- **CWE & OWASP Top 10 (2021) metadata** (`SecurityStandards`) for every built-in check, exported in SARIF 2.1.0 (`helpUri`, `properties.tags`, `properties.security-severity`), JSON, Markdown, JUnit XML, and `--list`.
+- **New CLI options**:
+  - `--explain=<check>` prints the check summary, CWE link, OWASP category, vulnerable example, and safe fix.
+  - `--profile` prints cumulative check timings (top 15 slowest checks) and `ResultCache` hit/miss counts.
+- **New output formats**:
+  - `--format=markdown` (`MarkdownFormatter`) for pull-request comment tables.
+  - `--format=junit` (`JunitFormatter`) for GitLab CI, Jenkins, CircleCI, and Azure DevOps test panels.
+- **Documentation & repository standards**:
+  - Complete `/docs` guides (`strict-and-baselines.md`, `ci-integration.md`, `taint-and-architecture.md`, `writing-checks.md`).
+  - `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `composer.json` `homepage` / `support` metadata.
+
+### Improved
+- **Full Visitor & `--cache` coverage**: converted `SecretsInCode` (via `PostFileCheck`), `DestructiveMigrations`, `FrontendEnvLeak`, `InertiaSharedPropsLeak`, and all 10 single-file Livewire checks (`LivewireFileCheck`) into `FileCheck` visitors so unchanged files are served directly from `ResultCache`.
+
+## [0.2.0] - 2026-12-03
+
+### Added
+- **59 new security checks (31 -> 90 checks total)** spanning `config`, `database`, `code`, `livewire`, `alpine`, `frontend` (JS/TS, React, Vue, Svelte, Inertia), and `dependencies` (`composer audit`, `npm audit`, lockfiles).
+- **Strict mode, baselines & diff scanning**: `--strict`, `--generate-baseline=<file>`, `--baseline=<file>`, `--diff=<ref>`, `--staged`, expiring `security-check:ignore-until(YYYY-MM-DD)` directives, and `--strict` reason enforcement on inline ignores.
+- **1-hop intra-method taint tracking** (`TaintTracker`) with allow-list and sanitizer clearing across SQL, SSRF, open redirect, path traversal, command injection, and code execution checks.
+- **Single-pass Visitor engine** (`FileCheck`, `BaseFileCheck`, `CheckRegistry`) with bounded 16 MB string caches and SHA-1 per-file `ResultCache` (`--cache`).
+- **Comment & string-literal masking** (`SourceMasker`) and comment-only inline suppression handling (`IgnoreFilter`), closing #7 and #8.
+- **CI formatters**: `--format=sarif` (SARIF 2.1.0), `--format=github` (GitHub Actions annotations), `--format=json`, and `--format=text`.
+- **CI test matrix** across PHP 8.3 & 8.4 and Laravel 12 & 13.
+
+## [0.1.1] - 2026-11-06
+
+### Fixed
+- Calibration fixes for initial Livewire, Alpine, and Blade checks.
+
+## [0.1.0] - 2026-11-05
+
+### Added
+- Initial release with 31 checks across `config`, `code`, `livewire`, `alpine`, and `dependencies`, plus `php artisan security:check` and standalone `bin/security-check`.

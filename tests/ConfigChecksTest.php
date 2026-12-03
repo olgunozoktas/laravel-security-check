@@ -117,3 +117,23 @@ it('reports CSP script-src unsafe-inline without nonce/hash', function () {
     expect(severities(check(Config\SecurityHeaders::class, ['app/Http/Middleware/H.php' => $bad])))->toBe(['medium']);
     expect(check(Config\SecurityHeaders::class, ['app/Http/Middleware/H.php' => $good]))->toBe([]);
 });
+
+it('reports GraphQL missing depth/complexity limits, introspection and production GraphiQL', function () {
+    app()['env'] = 'production';
+    config()->set('lighthouse.security', ['max_query_depth' => 0, 'max_query_complexity' => 0, 'disable_introspection' => 0]);
+    expect(severities(check(Config\GraphqlSecurity::class)))->toBe(['medium', 'medium', 'medium']);
+
+    config()->set('lighthouse.security', ['max_query_depth' => 12, 'max_query_complexity' => 200, 'disable_introspection' => 1]);
+    expect(check(Config\GraphqlSecurity::class))->toBe([]);
+});
+
+it('reports wildcard Sanctum stateful domains and wildcard or plain-HTTP OAuth redirect URIs', function () {
+    app()['env'] = 'production';
+    config()->set('sanctum.stateful', ['*.example.com']);
+    config()->set('services.github', ['redirect' => 'http://app.example.com/callback']);
+    expect(severities(check(Config\OauthSanctumWildcard::class)))->toBe(['high', 'high']);
+
+    config()->set('sanctum.stateful', ['app.example.com']);
+    config()->set('services.github', ['redirect' => 'https://app.example.com/callback']);
+    expect(check(Config\OauthSanctumWildcard::class))->toBe([]);
+});

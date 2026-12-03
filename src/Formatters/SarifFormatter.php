@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Olgun\SecurityCheck\Formatters;
 
 use Olgun\SecurityCheck\Report;
+use Olgun\SecurityCheck\SecurityStandards;
 use Olgun\SecurityCheck\Severity;
 
-/** SARIF 2.1.0 formatter for GitHub Code Scanning and IDE security panels. */
+/** SARIF 2.1.0 formatter for GitHub Code Scanning and IDE security panels, enriched with CWE and OWASP Top 10 tags. */
 final class SarifFormatter implements ReportFormatter
 {
     public function format(Report $report): string
@@ -17,12 +18,24 @@ final class SarifFormatter implements ReportFormatter
 
         foreach ($report->findings() as $f) {
             if (! isset($rules[$f->check])) {
-                $rules[$f->check] = [
+                $rule = [
                     'id' => $f->check,
                     'shortDescription' => ['text' => $f->check],
                     'help' => ['text' => $f->remedy],
                     'defaultConfiguration' => ['level' => $this->level($f->severity)],
                 ];
+                $meta = SecurityStandards::forCheck($f->check);
+                $tags = ['security'];
+                if ($meta !== null) {
+                    $rule['helpUri'] = SecurityStandards::cweUrl($meta['cwe']);
+                    $tags[] = 'external/cwe/'.strtolower($meta['cwe']);
+                    $tags[] = 'OWASP-'.explode('-', $meta['owasp'])[0];
+                }
+                $rule['properties'] = [
+                    'tags' => $tags,
+                    'security-severity' => $this->securitySeverityScore($f->severity),
+                ];
+                $rules[$f->check] = $rule;
             }
 
             $result = [
@@ -66,6 +79,16 @@ final class SarifFormatter implements ReportFormatter
             Severity::High => 'error',
             Severity::Medium => 'warning',
             Severity::Low, Severity::Info => 'note',
+        };
+    }
+
+    private function securitySeverityScore(Severity $severity): string
+    {
+        return match ($severity) {
+            Severity::High => '8.5',
+            Severity::Medium => '5.5',
+            Severity::Low => '3.0',
+            Severity::Info => '1.0',
         };
     }
 }
