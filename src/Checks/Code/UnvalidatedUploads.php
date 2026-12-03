@@ -23,11 +23,11 @@ final class UnvalidatedUploads extends BaseCheck
     {
         $out = [];
         foreach ($context->files->list(['app'], ['.php']) as $file) {
-            $text = $context->files->text($file);
+            $text = $context->files->phpText($file);
             if (preg_match(self::UPLOAD, $text) !== 1 || preg_match(self::TYPE_RULE, $text) === 1) {
                 continue;
             }
-            foreach ($context->files->grep([$file], self::STORE) as [, $line, $code]) {
+            foreach ($context->files->grepPhp([$file], self::STORE) as [, $line, $code]) {
                 $out[] = $this->finding(Severity::Low, 'An upload is stored, and this file checks no file type (mimes, mimetypes, image, File::types).',
                     'Validate the upload\'s type and size first: [\'file\' => [\'required\', \'file\', \'mimes:pdf,jpg,png\', \'max:10240\']]; never store it under public/ with its own name. (The rules may live in a Form Request: then this is a false finding.)', $file, $line, $code);
             }

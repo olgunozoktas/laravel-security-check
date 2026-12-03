@@ -20,7 +20,7 @@ final class CsrfExceptions extends BaseCheck
             if (! $context->files->exists($file)) {
                 continue;
             }
-            $text = $context->files->text($file);
+            $text = $context->files->phpText($file);
             if (! preg_match('/(?:validateCsrfTokens\s*\(\s*except\s*:\s*|\$except\s*=\s*)\[(.*?)\]/s', $text, $m, PREG_OFFSET_CAPTURE)) {
                 continue;
             }

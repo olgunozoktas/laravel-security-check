@@ -3,6 +3,7 @@
 Created: 2026-11-06 (UTC)
 Priority: **P2**
 GitHub Issue: [#7](https://github.com/olgunozoktas/laravel-security-check/issues/7)
+Done: 2026-12-03 — implemented via SourceMasker (PHP tokenizer comments & plain string masking, Blade comment stripping) and covered in Pest tests.
 Tags: false-finding, checks, back-end
 Size: S
 Status legend: `- [ ]` = to do, `- [x]` = implemented
@@ -19,12 +20,12 @@ Status legend: `- [ ]` = to do, `- [x]` = implemented
 
 ## Items
 
-- [ ] Strip PHP comments (`//`, `#`, `/* … */`, PHPDoc) before the code checks read a file, with the PHP tokenizer
+- [x] Strip PHP comments (`//`, `#`, `/* … */`, PHPDoc) before the code checks read a file, with the PHP tokenizer
       (`T_COMMENT`, `T_DOC_COMMENT`), and keep the line numbers.
-- [ ] Strip Blade comments (`{{-- … --}}`) before the Blade checks read a view, and keep the line numbers.
-- [ ] Decide for PHP string literals: a `mass-assignment` shape inside a quoted string (docs text) is not code. Skip
+- [x] Strip Blade comments (`{{-- … --}}`) before the Blade checks read a view, and keep the line numbers.
+- [x] Decide for PHP string literals: a `mass-assignment` shape inside a quoted string (docs text) is not code. Skip
       `T_CONSTANT_ENCAPSED_STRING` for the code checks where the shape needs real PHP (keep `raw-sql`, which reads strings).
-- [ ] Tests: each shape above inside a comment is silent; the same code outside a comment is still found.
+- [x] Tests: each shape above inside a comment is silent; the same code outside a comment is still found.
 
 ## Acceptance
 

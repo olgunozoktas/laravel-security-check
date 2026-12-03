@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Olgun\SecurityCheck;
 
-/** The shared parts of a check: its name from the class, and a short way to make a finding. */
+use ReflectionClass;
+
+/**
+ * Template Method base for checks: derives the machine name from the class, exposes docblock summary for `--list`,
+ * marks whether network is required, and builds Findings cleanly.
+ */
 abstract class BaseCheck implements Check
 {
     public function name(): string
@@ -17,6 +22,25 @@ abstract class BaseCheck implements Check
     public function applies(Context $context): bool
     {
         return true;
+    }
+
+    /** Override to true for checks that query external advisory services (skipped when `--offline` is set). */
+    public function requiresNetwork(): bool
+    {
+        return false;
+    }
+
+    /** First sentence of the class docblock, shown by `--list`. */
+    public function summary(): string
+    {
+        $doc = (new ReflectionClass($this))->getDocComment();
+        if (! is_string($doc)) {
+            return '';
+        }
+        $clean = trim((string) preg_replace('/^\/\*\*|\*\/$|^\s*\*\s?/m', '', $doc));
+        $first = strtok($clean, "\n");
+
+        return is_string($first) ? trim($first) : '';
     }
 
     protected function finding(Severity $severity, string $message, string $remedy, ?string $file = null, ?int $line = null, ?string $code = null): Finding

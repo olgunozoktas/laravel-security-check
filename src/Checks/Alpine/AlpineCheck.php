@@ -14,6 +14,6 @@ abstract class AlpineCheck extends BaseCheck
 
     public function applies(Context $context): bool
     {
-        return $context->hasLivewire() || $context->files->grep($context->bladeFiles(), '/\bx-data\b/') !== [];
+        return $context->hasLivewire() || $context->files->grepBlade($context->bladeFiles(), '/\bx-data\b/') !== [];
     }
 }

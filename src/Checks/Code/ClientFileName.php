@@ -16,7 +16,7 @@ final class ClientFileName extends BaseCheck
     public function run(Context $context): array
     {
         $out = [];
-        foreach ($context->files->grep($context->files->list(['app'], ['.php']), '/(?:storeAs|storePubliclyAs|move|putFileAs)\s*\([^;]*getClientOriginalName\(\)/') as [$file, $line, $code]) {
+        foreach ($context->files->grepPhp($context->files->list(['app'], ['.php']), '/(?:storeAs|storePubliclyAs|move|putFileAs)\s*\([^;]*getClientOriginalName\(\)/') as [$file, $line, $code]) {
             $out[] = $this->finding(Severity::Medium, 'An upload is stored under the file name that the browser sent.',
                 'Store it with a generated name: $file->store(\'dir\') (or hashName()); keep the original name only as data in the database.', $file, $line, $code);
         }

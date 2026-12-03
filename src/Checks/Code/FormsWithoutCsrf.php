@@ -17,7 +17,8 @@ final class FormsWithoutCsrf extends BaseCheck
     {
         $out = [];
         foreach ($context->bladeFiles() as $file) {
-            $lines = $context->files->lines($file);
+            $lines = $context->files->bladeLines($file);
+            $raw = $context->files->lines($file);
             foreach ($lines as $i => $line) {
                 if (preg_match('/<form\b[^>]*\bmethod\s*=\s*["\']?post/i', $line) !== 1 || preg_match('/wire:submit|x-on:submit|@submit|action\s*=\s*"https?:\/\//i', $line) === 1) {
                     continue;
@@ -25,7 +26,7 @@ final class FormsWithoutCsrf extends BaseCheck
                 $form = implode("\n", array_slice($lines, $i, 30));
                 $end = stripos($form, '</form>');
                 if (! preg_match('/@csrf|csrf_field\(\)|csrf_token\(\)|name="_token"/', $end === false ? $form : substr($form, 0, $end))) {
-                    $out[] = $this->finding(Severity::Medium, 'A POST form with no @csrf.', 'Add @csrf as the form\'s first line.', $file, $i + 1, $line);
+                    $out[] = $this->finding(Severity::Medium, 'A POST form with no @csrf.', 'Add @csrf as the form\'s first line.', $file, $i + 1, $raw[$i] ?? $line);
                 }
             }
         }

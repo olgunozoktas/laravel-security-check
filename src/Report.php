@@ -4,14 +4,71 @@ declare(strict_types=1);
 
 namespace Olgun\SecurityCheck;
 
-/** The report as text (grouped by severity, `file:line` first so a terminal makes it clickable) or as JSON. */
+use InvalidArgumentException;
+use Olgun\SecurityCheck\Formatters\GithubActionsFormatter;
+use Olgun\SecurityCheck\Formatters\JsonFormatter;
+use Olgun\SecurityCheck\Formatters\ReportFormatter;
+use Olgun\SecurityCheck\Formatters\SarifFormatter;
+use Olgun\SecurityCheck\Formatters\TextFormatter;
+
+/**
+ * The security check result. Uses Strategy formatters (`text`, `json`, `sarif`, `github`) so new output formats do not
+ * bloat the report value object.
+ */
 final class Report
 {
+    public const FORMATS = ['text', 'json', 'sarif', 'github'];
+
     /**
      * @param  list<Finding>  $findings
      * @param  list<string>  $skipped
      */
-    public function __construct(private readonly array $findings, private readonly array $skipped, private readonly int $checks, private readonly int $files, private readonly int $large = 0) {}
+    public function __construct(
+        private readonly array $findings,
+        private readonly array $skipped,
+        private readonly int $checks,
+        private readonly int $files,
+        private readonly int $large = 0,
+        private readonly int $suppressed = 0,
+        private readonly int $durationMs = 0,
+    ) {}
+
+    /** @return list<Finding> */
+    public function findings(): array
+    {
+        return $this->findings;
+    }
+
+    /** @return list<string> */
+    public function skipped(): array
+    {
+        return $this->skipped;
+    }
+
+    public function checksCount(): int
+    {
+        return $this->checks;
+    }
+
+    public function filesRead(): int
+    {
+        return $this->files;
+    }
+
+    public function largeFilesSkipped(): int
+    {
+        return $this->large;
+    }
+
+    public function suppressed(): int
+    {
+        return $this->suppressed;
+    }
+
+    public function durationMs(): int
+    {
+        return $this->durationMs;
+    }
 
     /** @return array<string, int> */
     public function counts(): array
@@ -35,35 +92,39 @@ final class Report
         return false;
     }
 
+    public function format(string $name): string
+    {
+        return self::formatter($name)->format($this);
+    }
+
     public function json(): string
     {
-        return (string) json_encode([
-            'checks' => $this->checks,
-            'files_read' => $this->files,
-            'large_files_skipped' => $this->large,
-            'skipped' => $this->skipped,
-            'counts' => $this->counts(),
-            'findings' => array_map(static fn (Finding $f): array => $f->toArray(), $this->findings),
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return (new JsonFormatter())->format($this);
+    }
+
+    public function sarif(): string
+    {
+        return (new SarifFormatter())->format($this);
+    }
+
+    public function github(): string
+    {
+        return (new GithubActionsFormatter())->format($this);
     }
 
     public function text(): string
     {
-        $out = [];
-        foreach ($this->findings as $f) {
-            $where = $f->file !== null ? $f->file.($f->line !== null ? ':'.$f->line : '').'  ' : '';
-            $out[] = sprintf('%-6s %s[%s] %s', strtoupper($f->severity->value), $where, $f->check, $f->message);
-            if ($f->code !== null && $f->code !== '') {
-                $out[] = '       '.$f->code;
-            }
-            $out[] = '       Fix: '.$f->remedy;
-            $out[] = '';
-        }
-        $c = $this->counts();
-        $out[] = sprintf('%d checks, %d files read (%d over 1 MB skipped as data), %d checks skipped (%s). Findings: %d high, %d medium, %d low, %d info.',
-            $this->checks, $this->files, $this->large, count($this->skipped), $this->skipped === [] ? 'none' : implode(', ', $this->skipped),
-            $c['high'], $c['medium'], $c['low'], $c['info']);
+        return (new TextFormatter())->format($this);
+    }
 
-        return implode("\n", $out);
+    public static function formatter(string $name): ReportFormatter
+    {
+        return match (strtolower($name)) {
+            'text' => new TextFormatter(),
+            'json' => new JsonFormatter(),
+            'sarif' => new SarifFormatter(),
+            'github' => new GithubActionsFormatter(),
+            default => throw new InvalidArgumentException("Unsupported format: $name"),
+        };
     }
 }
