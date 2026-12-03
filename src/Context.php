@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Olgun\SecurityCheck;
 
+use FilesystemIterator;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 
 /** What a check may read: the app's base path, environment, config, routes, strict/offline flags and source files. */
 final class Context
@@ -166,12 +170,35 @@ final class Context
         ));
     }
 
-    /** Stable fingerprint of config + strict mode for ResultCache invalidation. */
+    /**
+     * Stable fingerprint of config, strict mode and the code of every check for ResultCache invalidation. The code
+     * part makes a package upgrade, or an edit of an app's own check, drop the findings that the old code cached.
+     */
     public function cacheFingerprint(): string
     {
-        return hash('sha256', json_encode([
+        return hash('sha256', (string) json_encode([
             'strict' => $this->strict,
             'config' => $this->config('security-check', []),
+            'code' => self::codeFingerprint(__DIR__),
+            'own_checks' => self::codeFingerprint($this->base().'/'.(string) $this->config('security-check.checks_path', 'app/SecurityChecks')),
         ]));
+    }
+
+    /** SHA-1 over the relative path and content of each PHP file under `$dir`; '' when the folder does not exist. */
+    public static function codeFingerprint(string $dir): string
+    {
+        if (! is_dir($dir)) {
+            return '';
+        }
+        $parts = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file instanceof SplFileInfo && $file->isFile() && str_ends_with($file->getFilename(), '.php')) {
+                $parts[substr($file->getPathname(), strlen($dir))] = (string) @sha1_file($file->getPathname());
+            }
+        }
+        ksort($parts);
+
+        return sha1((string) json_encode($parts));
     }
 }

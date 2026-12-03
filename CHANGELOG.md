@@ -4,6 +4,19 @@ All notable changes to `olgunozoktas/laravel-security-check` are documented in t
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Improved
+- **About 2.6x faster cold scans, with the same findings** (a 3,097-file app: 3.6 s to 1.4 s, median of 3 runs):
+  - One `token_get_all()` pass per PHP file gives the comment-stripped view, the comment-and-string-stripped view and the backtick shell lines (`SourceMasker::scanPhp()`). It copies runs of the source and splices only at comments and strings.
+  - `SourceTree` walks each root folder once per run; `app/Providers` after `app` comes from the `app` walk.
+  - `Runner` turns the PCRE JIT on for the scan when the PHP build supports it and the ini turns it off, and puts the old value back after the scan.
+  - The JS lexer (now `JsLexer`) copies runs without a special character in one step.
+  - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
+
+### Fixed
+- `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
