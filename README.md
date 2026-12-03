@@ -120,7 +120,7 @@ protected $guarded = [];
 
 | Group | Check | CWE | What it finds |
 |---|---|---|---|
-| `alpine` | `blade-in-alpine-expression` | CWE-79 | Server data inside an Alpine expression attribute (`x-data`, `x-init`, `@click`, `:bind` …): HTML-escaping does not protect JavaScript. Respects `safe_alpine_expressions` and skips Blade `<x-...>` component props. Accepts output that cannot hold a quote: numbers (`count()`, `(int)`, `$loop->index`), a model `->id`, a class constant, a ternary of string literals. |
+| `alpine` | `blade-in-alpine-expression` | CWE-79 | Server data inside an Alpine expression attribute (`x-data`, `x-init`, `@click`, `:bind` …): HTML-escaping does not protect JavaScript. Respects `safe_alpine_expressions` and skips Blade `<x-...>` component props. Accepts output that cannot hold a quote: numbers (`count()`, `(int)`, `$loop->index`), a class constant, a ternary of string literals. |
 | `alpine` | `persisted-secret` | CWE-922 | `$persist` writes plain-text `localStorage` that any script on the origin reads and that survives logout. |
 | `alpine` | `url-binding` | CWE-79 | An Alpine-bound `href`, `src`, `action` or `formaction` without scheme validation. Skips `<x-...>` Blade component props and configured `safe_url_functions`. |
 | `alpine` | `x-html` | CWE-79 | `x-html` writes into `innerHTML` and compiles Alpine directives inside it (skips `DOMPurify.sanitize(...)`). |

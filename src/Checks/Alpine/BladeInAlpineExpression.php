@@ -14,7 +14,7 @@ final class BladeInAlpineExpression extends AlpineCheck implements FileCheck
     /** Server output that can only be a number or a literal of the template: no user text reaches the expression. */
     private const SAFE_INNER = '/^(?:\(int\)\s*[$\w>\-]+(?:\([^()]*\))?|intval\((?:[^()]|\([^()]*\))*\)'
         .'|(?:count|strlen|mb_strlen)\((?:[^()]|\([^()]*\))*\)|\$\w+(?:->\w+)*->count\(\s*\)'
-        .'|\$loop->(?:index|iteration|count|remaining|depth)|\$(?!request\b)\w+->(?:id|getKey\(\s*\))'
+        .'|\$loop->(?:index|iteration|count|remaining|depth)'
         .'|\\\\?(?:[A-Za-z_]\w*\\\\)*[A-Za-z_]\w*::[A-Z][A-Z0-9_]*(?:\[[^\]]*\])*'
         .'|[^?\'"]+\?\s*\'[^\'\\\\]*\'\s*:\s*\'[^\'\\\\]*\'|[^?\'"]+\?\s*"[^"\\\\]*"\s*:\s*"[^"\\\\]*")$/';
 

@@ -59,9 +59,10 @@ it('reports {{ $user->name }} inside x-data, and accepts number-only and literal
         '<div x-data="{ i: {{ $loop->index }} }"></div>',
         '<div x-data="{ open: {{ $isOpen ? \'true\' : \'false\' }} }"></div>',
         '<div x-show="steps.length > {{ App\Funnel::MIN_STEPS }}"></div>',
-        '<b x-on:click="$dispatch(\'{{ \App\Sheet::OPEN }}\', { id: \'{{ $post->id }}\', c: \'{{ App\Theme::PRESETS[\'ocean\'][$f] }}\' })"></b>',
-        '<b x-on:click="pick(\'{{ $request->id }}\')"></b>',
+        '<b x-on:click="$dispatch(\'{{ \App\Sheet::OPEN }}\', { c: \'{{ App\Theme::PRESETS[\'ocean\'][$f] }}\', n: {{ (int) $post->id }} })"></b>',
+        '<b x-on:click="pick(\'{{ $post->id }}\')"></b>',
     ]);
+    // An id may be a string key: only (int) or @js() makes it safe.
     expect(array_column(check(Alpine\BladeInAlpineExpression::class, ['resources/views/a.blade.php' => $blade]), 2))->toBe([1, 7]);
 });
 

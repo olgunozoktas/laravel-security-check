@@ -16,12 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
-- **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 1 real finding more):
+- **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 2 real findings more):
   - `unsafe-deserialization` accepts an explicit `allowed_classes` list, reads options on the next lines, and reads only the call's own statement.
   - `path-traversal` ignores an upload's temporary path (`$request->file('f')->getRealPath()`); its client file name (`getClientOriginalName()`, also after `?->` or `[0]`) stays a source.
   - Taint: a URL that only the app's router builds (`$url = route('x', $input);`) is not tainted; `route('x').$input` stays tainted.
   - `unescaped-blade` skips plain-text mail views in a mail folder and output that no user controls.
-  - `blade-in-alpine-expression` no longer skips `{{ $user->name }}` (the `->` hid it), and accepts numbers, model ids, class constants and ternaries of string literals.
+  - `blade-in-alpine-expression` no longer skips `{{ $user->name }}` (the `->` hid it), and accepts numbers, class constants and ternaries of string literals.
   - `session-fixation` checks a login form request against the controller or action that type-hints it, and accepts `flush()` + `regenerate()` on logout.
   - `sensitive-columns-exposure` reports `role`/`permission`/`admin` in `$fillable` only on account and membership models.
   - `weak-cryptography` and `js-weak-random` match secret names by whole word parts (`SecretName`): `$shipping` is no longer a "pin", `$footprint` no longer an "otp".
