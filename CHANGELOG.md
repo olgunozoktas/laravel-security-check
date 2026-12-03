@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `regex-injection` (code, CWE-1333): a `preg_*()` or `Str::match()` pattern that holds request data without `preg_quote()`.
   - `trusted-hosts` (config, CWE-640, Low; Medium in `--strict`): password reset routes without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`.
 - `public-files` reports `public/hot` in production (Medium): `@vite` then loads every script from the Vite dev server.
+- **A Laravel Boost agent skill** (`resources/boost/skills/laravel-security-check/SKILL.md`): when to run `security:check`, the triage loop, inline ignores, baselines, `--diff`, CI output, config keys and the app's own checks. `tests/BoostSkillTest.php` keeps each option, config key, count and the example check of the skill true.
 
 ### Improved
 - **About 2.6x faster cold scans, with the same findings** (a 3,097-file app: 3.6 s to 1.4 s, median of 3 runs):
@@ -23,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
 
 ### Fixed
+- README and `composer.json` named old counts: `--strict` elevates 17 checks (not 16), and the package has 104 checks (not 100).
 - `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
 - **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 2 real findings more):
   - `unsafe-deserialization` accepts an explicit `allowed_classes` list, reads options on the next lines, and reads only the call's own statement.

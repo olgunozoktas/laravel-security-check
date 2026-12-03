@@ -17,7 +17,7 @@ Fast, zero-AI static & runtime security checks for **Laravel, PHP, Database, Liv
 - **Single-pass Visitor engine + `--cache`**: file checks share one hot scan pass per file with a bounded 16 MB memory cap, raw-text pre-filtering, one PHP tokenizer pass per file, one directory walk per root folder, the PCRE JIT turned on for the scan, and SHA-1 per-file `ResultCache` (`--cache`) for sub-second repeat runs. A cold scan of a 3,097-file app takes about 1.4 s (see [`docs/taint-and-architecture.md`](docs/taint-and-architecture.md)).
 - **1-hop intra-method taint tracking**: tracks variables assigned from HTTP request inputs across lines (`$url = $request->input('url'); Http::get($url);`) while clearing taint on `match`, `in_array`, `basename`, `realpath`, `(int)`, and `$request->validated()`.
 - **Comment & string-literal aware**: PHP `token_get_all` masking, Blade `{{-- ... --}}` stripping, and a JS/TS/JSX/Vue/Svelte lexer prevent false findings on comments and docs strings — and ensure commented-out authorization calls never silence real holes.
-- **Strict mode, baselines & diff scanning**: `--strict` elevates 16 defense-in-depth checks and enables strict-only rules; `--baseline` / `--generate-baseline` lets legacy apps fail CI only on *new* regressions; `--diff=<ref>` / `--staged` scans only changed files.
+- **Strict mode, baselines & diff scanning**: `--strict` elevates 17 defense-in-depth checks and enables strict-only rules; `--baseline` / `--generate-baseline` lets legacy apps fail CI only on *new* regressions; `--diff=<ref>` / `--staged` scans only changed files.
 - **CWE/OWASP metadata, `--explain` & `--profile`**: inspect any check's CWE, OWASP category, vulnerable snippet, and safe fix right in your terminal (`--explain=raw-sql`), and profile slowest checks and cache hit rates (`--profile`).
 - **6 CI-ready output formats**: `text`, `json`, **SARIF 2.1.0** (`--format=sarif` with CWE/OWASP tags for GitHub Code Scanning), **GitHub Actions annotations** (`--format=github`), **Markdown PR tables** (`--format=markdown`), and **JUnit XML** (`--format=junit`).
 
@@ -89,7 +89,7 @@ A finding is a **candidate, not a verdict**: static analysis sees the code shape
 
 - **high**: a live vulnerability when the shape matches reality (SQL injection, command injection, unsafe `unserialize`, Zip Slip, unguarded Livewire mutator or `#[On]` listener, unsigned webhook, unscoped user cache key, Filament/Horizon/Telescope open access, Octane singleton request leak, leaked secret, disabled TLS verification, `VITE_*` secret, public DB backups).
 - **medium**: a dangerous pattern that becomes exploitable with untrusted input or misconfiguration (raw Blade `{!! !!}`, Alpine expression injection, React `dangerouslySetInnerHTML`, Vue `v-html`, missing `postMessage` origin check, Inertia full-User sharing, unvalidated Livewire `#[Validate]` action, non-atomic balance updates, SVG uploads, multi-tenancy `DB::table()` bypass, GraphQL depth/complexity disabled, public Vite source maps).
-- **low**: defense-in-depth or confirm-intent warnings (public POST route, `$guarded = []`, missing security headers, non-expiring Sanctum tokens, missing SRI on CDN assets). 16 defense-in-depth checks elevate to `medium` under `--strict`.
+- **low**: defense-in-depth or confirm-intent warnings (public POST route, `$guarded = []`, missing security headers, non-expiring Sanctum tokens, missing SRI on CDN assets). 17 defense-in-depth checks elevate to `medium` under `--strict`.
 - **info**: an audit check that could not run (for example `composer` or `npm` unavailable or offline).
 
 A check that throws is reported as a `medium` finding (`The check failed: …`), never as a silent pass.
@@ -228,6 +228,10 @@ protected $guarded = [];
 ## Your own checks
 
 Drop a class implementing `Olgun\SecurityCheck\Check` (or extending `BaseCheck` / `BaseFileCheck`) into `app/SecurityChecks/` (namespace `App\SecurityChecks`). `CheckRegistry` discovers it automatically — nothing is registered by hand. Extending `BaseFileCheck` opts into the single-pass file Visitor, `--cache`, and `--diff`/`--staged`. See [`docs/writing-checks.md`](docs/writing-checks.md) for a complete example.
+
+## AI agents (Laravel Boost skill)
+
+The package ships an agent skill at [`resources/boost/skills/laravel-security-check/SKILL.md`](resources/boost/skills/laravel-security-check/SKILL.md). In an app with [Laravel Boost](https://github.com/laravel/boost), `php artisan boost:install` (or `boost:update`) installs it for your agents. It tells an agent when to run `security:check`, how to triage each finding (fix, inline ignore with a reason, or config), how to use a baseline, `--diff` and CI output, and how to write the app's own checks.
 
 ## Config
 
