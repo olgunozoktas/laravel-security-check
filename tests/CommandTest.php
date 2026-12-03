@@ -156,7 +156,15 @@ it('finds every check file on disk, and documents every one in README.md', funct
     $found = array_map(static fn ($c): string => $c::class, $checks);
     sort($onDisk);
     sort($found);
-    expect($found)->toBe($onDisk)->and(count($found))->toBe(90);
+    expect($found)->toBe($onDisk)->and(count($found))->toBe(100);
+
+    // Every discovered check has CWE and OWASP Top 10 metadata in SecurityStandards.
+    foreach ($checks as $check) {
+        $meta = Olgun\SecurityCheck\SecurityStandards::forCheck($check->name());
+        expect($meta)->not->toBeNull("Missing SecurityStandards entry for {$check->name()}")
+            ->and($meta['cwe'])->toMatch('/^CWE-\d+$/')
+            ->and($meta['owasp'])->toMatch('/^A\d{2}:2021-/');
+    }
 
     $readme = (string) file_get_contents(__DIR__.'/../README.md');
     preg_match_all('/^\|\s*`([a-z]+)`\s*\|\s*`([a-z0-9-]+)`\s*\|/m', $readme, $rows, PREG_SET_ORDER);

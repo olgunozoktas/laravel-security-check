@@ -1,6 +1,7 @@
 {
     "name": "olgunozoktas/laravel-security-check",
-    "description": "Zero-AI static and runtime security checks for Laravel, PHP, Database, Livewire, Alpine, Inertia, JS/TS, React, Vue and Svelte apps: `php artisan security:check` supports text, JSON, SARIF 2.1.0 and GitHub Actions outputs.",
+    "description": "100 zero-AI static and runtime security checks for Laravel, PHP, Database, Livewire, Alpine, Inertia, JS/TS, React, Vue and Svelte apps with CWE/OWASP SARIF 2.1.0, Markdown, JUnit, strict mode, baselines, diff scanning and caching.",
+    "homepage": "https://github.com/olgunozoktas/laravel-security-check",
     "keywords": [
         "laravel",
         "php",
@@ -14,10 +15,16 @@
         "security",
         "static-analysis",
         "sarif",
+        "cwe",
+        "owasp",
         "audit"
     ],
     "type": "library",
     "license": "MIT",
+    "support": {
+        "issues": "https://github.com/olgunozoktas/laravel-security-check/issues",
+        "source": "https://github.com/olgunozoktas/laravel-security-check"
+    },
     "authors": [
         {
             "name": "Olgun Özoktaş",

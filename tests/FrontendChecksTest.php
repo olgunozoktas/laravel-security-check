@@ -202,3 +202,10 @@ it('reports fetch/axios sending credentials to query/hash/referrer tainted URLs'
     expect(severities(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $bad])))->toBe(['high', 'high']);
     expect(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $good]))->toBe([]);
 });
+
+it('reports JS prototype pollution via direct __proto__ mutation or unguarded deep merges', function () {
+    $bad = "obj['__proto__'] = { isAdmin: true };\n_.merge(target, JSON.parse(raw));\n";
+    $good = "const safe = Object.create(null);\nif (Object.hasOwn(src, k) && k !== '__proto__') _.merge(target, JSON.parse(raw));\n";
+    expect(severities(check(Frontend\JsPrototypePollution::class, ['resources/js/merge.ts' => $bad])))->toBe(['high', 'medium']);
+    expect(check(Frontend\JsPrototypePollution::class, ['resources/js/merge.ts' => $good]))->toBe([]);
+});

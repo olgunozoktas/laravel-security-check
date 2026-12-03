@@ -16,11 +16,13 @@ final class Runner
         'database-config-hardening',
         'dependency-lockfiles',
         'file-upload-config',
+        'graphql-security',
         'insecure-iframe',
         'mass-assignment',
         'post-message-origin',
         'security-headers',
         'sensitive-columns-exposure',
+        'sensitive-endpoint-throttle',
         'subresource-integrity',
         'trusted-proxies',
         'unsafe-target-blank',
@@ -69,6 +71,9 @@ final class Runner
             $durationMs,
             $baselined,
             $staleBaseline,
+            $this->registry->lastTimings(),
+            $cache?->hits() ?? 0,
+            $cache?->misses() ?? 0,
         );
     }
 
@@ -103,6 +108,18 @@ final class Runner
     public function listChecks(Context $context): array
     {
         return $this->registry->all($context);
+    }
+
+    public function findCheck(Context $context, string $name): ?Check
+    {
+        $needle = strtolower(trim($name));
+        foreach ($this->registry->all($context) as $check) {
+            if ($check->name() === $needle) {
+                return $check;
+            }
+        }
+
+        return null;
     }
 
     /**
