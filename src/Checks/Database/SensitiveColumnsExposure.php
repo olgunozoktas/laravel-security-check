@@ -62,8 +62,11 @@ final class SensitiveColumnsExposure extends DatabaseCheck implements FileCheck
         // An account, or a membership row that grants one a role (a team_user pivot, a Membership model).
         $account = preg_match('/\bextends\s+(?:\\\\?Illuminate\\\\Foundation\\\\Auth\\\\User|Authenticatable|(?:\\\\?Illuminate\\\\Database\\\\Eloquent\\\\Relations\\\\)?(?:Pivot|MorphPivot))\b'
             .'|\bclass\s+\w*(?:User|Admin|Member|Account|Customer|Staff|Employee|Team|Role)\w*/', $text) === 1;
+        // A row that ties a person to a role (`teacher_id` + `role`) is a membership, whatever the class is called.
+        $person = '/[\'"](?:\w+_)?(?:user|member|teacher|student|owner|employee|staff|customer|account|admin|manager|moderator)_id[\'"]/';
         if (preg_match('/\$fillable\s*=\s*\[(.*?)\]/s', $text, $m, PREG_OFFSET_CAPTURE) === 1) {
             $blockOffset = (int) $m[1][1];
+            $account = $account || preg_match($person, $m[1][0]) === 1;
             if (preg_match_all('/[\'"]([a-zA-Z0-9_]+)[\'"]/', $m[1][0], $cols, PREG_OFFSET_CAPTURE) > 0) {
                 foreach ($cols[1] as [$col, $colOffset]) {
                     $lower = strtolower($col);

@@ -6,7 +6,8 @@ namespace Olgun\SecurityCheck;
 
 /**
  * Tells whether an identifier names a secret by its whole word parts, not by a substring: `$resetToken`, `OTP_CODE`
- * and `$apiKey` match, while `$shipping` ("pin"), `$footprint` ("otp") and `spinnerId` ("pin") do not.
+ * and `$apiKey` match, while `$shipping` ("pin"), `$footprint` ("otp") and `spinnerId` ("pin") do not. A word of five
+ * letters or more also matches the start or the end of one part, for a name written in one piece (`authtoken`).
  */
 final class SecretName
 {
@@ -31,6 +32,13 @@ final class SecretName
             }
             if ($n > 1 && in_array(implode('', $need), $parts, true)) {
                 return true;
+            }
+            if ($n === 1 && strlen($word) >= 5) {
+                foreach ($parts as $part) {
+                    if (str_starts_with($part, $word) || str_ends_with($part, $word)) {
+                        return true;
+                    }
+                }
             }
         }
 

@@ -15,7 +15,7 @@ final class PathTraversal extends BaseFileCheck
     private const REQ = '(?:\$request->|\brequest\s*\(|\$_(?:GET|POST|REQUEST)\b)';
 
     /** The uploaded file object or its temporary path; not followed by a client-supplied name or type. */
-    private const UPLOAD = '/(?:\$request->|\brequest\s*\(\s*\)->)(?:file|allFiles|hasFile)\s*\([^)]*\)(?!\s*->\s*(?:getClient\w*|clientExtension|getUserOriginalName)\b)/';
+    private const UPLOAD = '/(?:\$request->|\brequest\s*\(\s*\)->)(?:file|allFiles|hasFile)\s*\([^)]*\)(?!\s*(?:\[[^\]]*\]\s*)*\??->\s*(?:getClient\w*|clientExtension)\b)/';
 
     private const SINK_CALL = '/(?:(?<![\w>:$])(?:file_get_contents|file_put_contents|fopen|readfile|unlink|copy|rename|is_file)|(?:Storage|File)::(?:get|put|delete|download|path|response|exists)|response\s*\(\s*\)->(?:download|file))\s*\(([^;\n]+)/';
 

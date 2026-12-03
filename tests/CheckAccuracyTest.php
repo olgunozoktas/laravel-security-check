@@ -26,8 +26,9 @@ it('ignores the temporary path of an upload, and still reports its client-suppli
     $good = "<?php\n\$t = file_get_contents(\$request->file('f')->getRealPath());\n";
     expect(check(Code\PathTraversal::class, ['app/A.php' => $good]))->toBe([]);
 
-    $bad = "<?php\nStorage::put('u/'.\$request->file('f')->getClientOriginalName(), \$data);\nfile_get_contents(\$request->input('p'));\n";
-    expect(array_column(check(Code\PathTraversal::class, ['app/A.php' => $bad]), 2))->toBe([2, 3]);
+    $bad = "<?php\nStorage::put('u/'.\$request->file('f')->getClientOriginalName(), \$data);\nfile_get_contents(\$request->input('p'));\n"
+        ."Storage::put('u/'.\$request->file('f')?->getClientOriginalName(), \$data);\nStorage::put('u/'.\$request->file('docs')[0]->getClientOriginalName(), \$data);\n";
+    expect(array_column(check(Code\PathTraversal::class, ['app/A.php' => $bad]), 2))->toBe([2, 3, 4, 5]);
 });
 
 it('clears taint for a URL that only the app router builds, and keeps it when input is joined to it', function () {
@@ -57,8 +58,11 @@ it('reports {{ $user->name }} inside x-data, and accepts number-only and literal
         '<div x-data="{ n: {{ $items->count() }} }"></div>',
         '<div x-data="{ i: {{ $loop->index }} }"></div>',
         '<div x-data="{ open: {{ $isOpen ? \'true\' : \'false\' }} }"></div>',
+        '<div x-show="steps.length > {{ App\Funnel::MIN_STEPS }}"></div>',
+        '<b x-on:click="$dispatch(\'{{ \App\Sheet::OPEN }}\', { id: \'{{ $post->id }}\', c: \'{{ App\Theme::PRESETS[\'ocean\'][$f] }}\' })"></b>',
+        '<b x-on:click="pick(\'{{ $request->id }}\')"></b>',
     ]);
-    expect(array_column(check(Alpine\BladeInAlpineExpression::class, ['resources/views/a.blade.php' => $blade]), 2))->toBe([1]);
+    expect(array_column(check(Alpine\BladeInAlpineExpression::class, ['resources/views/a.blade.php' => $blade]), 2))->toBe([1, 7]);
 });
 
 it('checks a form request login by the code that type-hints it, and accepts flush + regenerate on logout', function () {
@@ -86,6 +90,8 @@ it('reports role and permission in $fillable only on account and membership mode
     expect(severities(check(Database\SensitiveColumnsExposure::class, ['app/Models/User.php' => $user])))->toBe(['medium']);
     expect(severities(check(Database\SensitiveColumnsExposure::class, ['app/Models/TeamMember.php' => $pivot])))->toBe(['medium']);
     expect(severities(check(Database\SensitiveColumnsExposure::class, ['app/Models/Seat.php' => $pivotByParent])))->toBe(['medium']);
+    $byPerson = "<?php\nclass ProjectAssignment extends Model {\n    protected \$fillable = ['project_id', 'user_id', 'role'];\n}\n";
+    expect(severities(check(Database\SensitiveColumnsExposure::class, ['app/Models/ProjectAssignment.php' => $byPerson])))->toBe(['medium']);
 });
 
 it('matches secret names by whole word parts, not by substrings', function () {
@@ -97,7 +103,10 @@ it('matches secret names by whole word parts, not by substrings', function () {
         ->and(SecretName::matches('shipping', ['pin']))->toBeFalse()
         ->and(SecretName::matches('footprint', ['otp']))->toBeFalse()
         ->and(SecretName::matches('spinnerId', ['pin']))->toBeFalse()
-        ->and(SecretName::matches('keyApi', ['api key']))->toBeFalse();
+        ->and(SecretName::matches('keyApi', ['api key']))->toBeFalse()
+        ->and(SecretName::matches('authtoken', ['token']))->toBeTrue()
+        ->and(SecretName::matches('secretkey', ['secret']))->toBeTrue()
+        ->and(SecretName::matches('spin', ['pin']))->toBeFalse();
 
     $good = "<?php\n\$shipping = array_rand(\$methods);\n\$mapping = rand(1, 3);\nif (\$footprint == \$x) {}\n";
     expect(check(Code\WeakCryptography::class, ['app/A.php' => $good]))->toBe([]);
