@@ -11,6 +11,17 @@ namespace Olgun\SecurityCheck;
  */
 final class SourceMasker
 {
+    /** The PHP tokens that scanPhp() handles; every other token is copied as it is. */
+    private const PHP_SPECIAL_TOKENS = [
+        T_COMMENT => true,
+        T_DOC_COMMENT => true,
+        T_START_HEREDOC => true,
+        T_END_HEREDOC => true,
+        T_ENCAPSED_AND_WHITESPACE => true,
+        T_CONSTANT_ENCAPSED_STRING => true,
+        T_VARIABLE => true,
+    ];
+
     /** Replace PHP comments (`//`, `#`, `/* ... *\/`, PHPDoc) with spaces, preserving newlines. */
     public static function stripPhpComments(string $source): string
     {
@@ -93,21 +104,26 @@ final class SourceMasker
         if (! str_contains($source, '<?')) {
             return [$source, $source, []];
         }
+        // The two views copy runs of the source and splice only where a token changes: a comment in both, a plain
+        // string interior or a nowdoc body in the code view. $pos is the byte offset of the current token.
         $comments = '';
         $code = '';
+        $commentsCut = 0;
+        $codeCut = 0;
+        $pos = 0;
         $inNowdoc = false;
         $backtickLines = [];
         $inBacktick = false;
         $backtickStart = 0;
         $backtickVar = false;
-        $currentLine = 1;
+        $lastToken = null;
 
         foreach (@token_get_all($source) as $token) {
             if (! is_array($token)) {
                 if ($token === '`') {
                     if (! $inBacktick) {
                         $inBacktick = true;
-                        $backtickStart = $currentLine;
+                        $backtickStart = $lastToken === null ? 1 : $lastToken[2] + substr_count($lastToken[1], "\n");
                         $backtickVar = false;
                     } else {
                         if ($backtickVar) {
@@ -116,38 +132,43 @@ final class SourceMasker
                         $inBacktick = false;
                     }
                 }
-                $comments .= $token;
-                $code .= $token;
+                $pos += strlen($token);
 
                 continue;
             }
-            [$id, $text, $line] = $token;
-            $currentLine = $line + substr_count($text, "\n");
-            if ($inBacktick && $id === T_VARIABLE) {
-                $backtickVar = true;
-            }
-            if ($id === T_COMMENT || $id === T_DOC_COMMENT) {
-                $blank = self::blank($text);
-                $comments .= $blank;
-                $code .= $blank;
+            $lastToken = $token;
+            $id = $token[0];
+            if (isset(self::PHP_SPECIAL_TOKENS[$id])) {
+                $text = $token[1];
+                if ($id === T_COMMENT || $id === T_DOC_COMMENT) {
+                    $blank = self::blank($text);
+                    $comments .= substr($source, $commentsCut, $pos - $commentsCut).$blank;
+                    $commentsCut = $pos + strlen($text);
+                    $code .= substr($source, $codeCut, $pos - $codeCut).$blank;
+                    $codeCut = $commentsCut;
+                } elseif ($id === T_START_HEREDOC) {
+                    $inNowdoc = str_contains($text, "'");
+                } elseif ($id === T_END_HEREDOC) {
+                    $inNowdoc = false;
+                } elseif ($id === T_ENCAPSED_AND_WHITESPACE) {
+                    if ($inNowdoc) {
+                        $code .= substr($source, $codeCut, $pos - $codeCut).self::blank($text);
+                        $codeCut = $pos + strlen($text);
+                    }
+                } elseif ($id === T_CONSTANT_ENCAPSED_STRING) {
+                    $code .= substr($source, $codeCut, $pos - $codeCut).self::blankStringInterior($text);
+                    $codeCut = $pos + strlen($text);
+                } elseif ($inBacktick) {
+                    $backtickVar = true;
+                }
+                $pos += strlen($text);
 
                 continue;
             }
-            $comments .= $text;
-            if ($id === T_START_HEREDOC) {
-                $inNowdoc = str_contains($text, "'");
-                $code .= $text;
-            } elseif ($id === T_END_HEREDOC) {
-                $inNowdoc = false;
-                $code .= $text;
-            } elseif ($inNowdoc && $id === T_ENCAPSED_AND_WHITESPACE) {
-                $code .= self::blank($text);
-            } elseif ($id === T_CONSTANT_ENCAPSED_STRING) {
-                $code .= self::blankStringInterior($text);
-            } else {
-                $code .= $text;
-            }
+            $pos += strlen($token[1]);
         }
+        $comments .= substr($source, $commentsCut);
+        $code .= substr($source, $codeCut);
 
         return [$comments, $code, array_values($backtickLines)];
     }

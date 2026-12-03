@@ -11,7 +11,8 @@ This document explains how `laravel-security-check` stays both accurate and fast
 | `Runner` | **Facade** | Coordinates check discovery, `--only`/`--except`/`disabled_checks`, `--strict` elevation, `IgnoreFilter`, `Baseline`, `ResultCache`, sorting, and report construction. |
 | `CheckRegistry` + `FileCheck` / `BaseFileCheck` / `LivewireFileCheck` | **Visitor** | Buckets all file checks by relative path and visits each file **once** while its raw text, comment/string-masked lines, and taint map stay hot in memory. |
 | `PostFileCheck` | **Interface Segregation** | Lets a `FileCheck` (such as `SecretsInCode`) also execute a single repository-wide pass (`runGlobal()`) after the cached per-file loop. |
-| `ResultCache` | **Proxy / Cache** | Stores per-file findings keyed by file SHA-1, active check list, `--strict` flag, and `config/security-check.php` hash. |
+| `ResultCache` | **Proxy / Cache** | Stores per-file findings keyed by file SHA-1, active check list, `--strict` flag, `config/security-check.php` hash, and a content hash of the package's checks and of the app's own checks (`checks_path`), so an upgrade or an edited check never reuses old findings. |
+| `SourceTree` | **Cache** | Walks each root folder once per run; a folder inside a walked root (`app/Providers` after `app`) is served from that walk. A folder that a root walk skips or does not enter (a skipped name or prefix, a symbolic link) is walked on its own. |
 | `BaseCheck` / `BaseFileCheck` | **Template Method** | Derives machine check names, reads docblock summaries for `--list`, defines `appliesToDiff()`, and constructs uniform `Finding` value objects. |
 | `ReportFormatter` (`Text`, `Json`, `Sarif`, `GithubActions`, `Markdown`, `Junit`) | **Strategy** | Keeps formatting logic decoupled from `Report` and makes new CI formats a single self-contained class. |
 | `SecurityStandards` | **Metadata Registry** | Single source of truth for CWE IDs, OWASP Top 10 (2021) categories, and `--explain=<check>` vulnerable/fixed examples across all 100 checks. |
@@ -22,10 +23,14 @@ This document explains how `laravel-security-check` stays both accurate and fast
 
 Before inspecting code, `SourceFiles` exposes language-aware masked views that preserve exact 1-based line numbers:
 
-- **PHP (`phpLines`, `phpCodeLines`)**: uses PHP's built-in `token_get_all()` tokenizer to strip `T_COMMENT` / `T_DOC_COMMENT` (and optionally plain literal string interiors while preserving interpolated double-quoted strings for SQL/command checks).
+- **PHP (`phpLines`, `phpCodeLines`)**: uses PHP's built-in `token_get_all()` tokenizer to strip `T_COMMENT` / `T_DOC_COMMENT` (and optionally plain literal string interiors while preserving interpolated double-quoted strings for SQL/command checks). One tokenizer pass (`SourceMasker::scanPhp()`) gives both views and the lines of backtick shell expressions that hold a variable; it copies runs of the source and splices only at comments and strings.
 - **Blade (`bladeLines`)**: strips `{{-- ... --}}` comments while keeping newlines intact.
-- **JS / TS / JSX / TSX / Vue / Svelte (`jsLines`)**: state-machine lexer preserving strings, template literals, and regex literals while stripping `//`, `/* */`, and SFC `<!-- -->` comments.
+- **JS / TS / JSX / TSX / Vue / Svelte (`jsLines`)**: state-machine lexer (`JsLexer`) preserving strings, template literals, and regex literals while stripping `//`, `/* */`, and SFC `<!-- -->` comments. A run without a character that starts a comment, a string, a template or a regex is copied in one step (`strcspn`); only its last token sets the regex-start state.
 - **Inline comments (`commentsByLine`)**: computed lazily *only* for files that actually produced a finding, guaranteeing that `security-check:ignore` directives inside string literals are ignored.
+
+### Regular expressions and the PCRE JIT
+
+Most checks are regular expressions. Some PHP builds ship with `pcre.jit=0` in their ini. `Runner` turns the JIT on for the scan when the PHP build supports it, and puts the old ini value back when the scan ends. A system that refuses JIT memory falls back to the PCRE interpreter without a warning. The findings are the same with and without the JIT.
 
 ### Memory Bounds
 
@@ -74,5 +79,7 @@ Measured on a 3,091-file production Laravel application (PHP 8.4, `--offline --j
 | Single-pass Visitor (cold, no cache) | 90 | 3,091 | `2,893 ms` | **5.6x faster** with 20 more checks + taint tracking |
 | Visitor + `--cache` (warm, partial coverage) | 90 | 3,091 | `816 ms` | 3,076 file cache hits / 0 misses |
 | `--diff=HEAD~1` (3 changed files) | 90 | 3 | `29 ms` | Scoped to diff + `appliesToDiff()` |
+| v0.3.0 engine, `pcre.jit=0` in the ini (cold, no cache) | 100 | 3,097 | `3,629 ms` | Median of 3 runs on a loaded machine |
+| One tokenizer pass, folder walk cache, check gates, JIT for the scan, fast JS lexer (cold) | 100 | 3,097 | `1,393 ms` | **2.6x faster**, the same findings, max RSS 117 MB |
 
 Use `--profile` on your own repository to inspect cache hits/misses and the top 15 slowest checks.

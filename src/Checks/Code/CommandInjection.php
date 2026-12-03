@@ -16,6 +16,12 @@ final class CommandInjection extends BaseFileCheck
 
     private const PROCESS_SHELL = '/\bProcess::(?:run|start|fromShellCommandline)\s*\(\s*(?!\[)([^;]+)/';
 
+    /**
+     * A file can match SHELL_FN or PROCESS_SHELL only when its raw text has a call shape. A comment between the name
+     * and `(` becomes spaces in the masked line, so `/*` also passes the filter.
+     */
+    private const PREFILTER = '~\b(?:exec|shell_exec|system|passthru|popen|proc_open|pcntl_exec)\s*(?:\(|/\*)|\bProcess\s*(?:::|/\*)~';
+
     public function group(): string { return 'code'; }
 
     public function files(Context $context): array
@@ -25,13 +31,13 @@ final class CommandInjection extends BaseFileCheck
 
     public function checkFile(string $file, Context $context): array
     {
-        $rawText = $context->files->text($file);
-        if (! str_contains($rawText, '`') && preg_match('/\b(?:exec|shell_exec|system|passthru|popen|proc_open|pcntl_exec|Process)\b/', $rawText) !== 1) {
+        $hasCall = preg_match(self::PREFILTER, $context->files->text($file)) === 1;
+        $backtickLines = array_flip($context->files->phpBacktickLines($file));
+        if (! $hasCall && $backtickLines === []) {
             return [];
         }
         $raw = $context->files->lines($file);
-        $backtickLines = str_contains($rawText, '`') ? array_flip($this->backtickLinesWithVariables($rawText)) : [];
-        $taint = $context->files->phpTaint($file);
+        $taint = null;
         $out = [];
 
         $phpLines = $context->files->phpLines($file);
@@ -77,7 +83,7 @@ final class CommandInjection extends BaseFileCheck
             }
 
             $live = preg_match('/\$request\b|request\s*\(|\$_(?:GET|POST|REQUEST|COOKIE)\b/', $arg) === 1
-                || TaintTracker::containsAnyVar($arg, $taint[$i] ?? []);
+                || TaintTracker::containsAnyVar($arg, ($taint ??= $context->files->phpTaint($file))[$i] ?? []);
             $out[] = $this->finding(
                 $live ? Severity::High : Severity::Medium,
                 $live ? 'A shell command is built from request data: an attacker can inject shell metacharacters and run arbitrary commands.'
@@ -90,44 +96,5 @@ final class CommandInjection extends BaseFileCheck
         }
 
         return $out;
-    }
-
-    /** @return list<int> 1-based line numbers of real PHP backtick shell expressions containing a variable */
-    private function backtickLinesWithVariables(string $source): array
-    {
-        if (! str_contains($source, '<?')) {
-            return [];
-        }
-        $lines = [];
-        $inBacktick = false;
-        $startLine = 0;
-        $hasVar = false;
-        $currentLine = 1;
-
-        foreach (@token_get_all($source) as $token) {
-            if (is_array($token)) {
-                [$id, $text, $ln] = $token;
-                $currentLine = $ln + substr_count($text, "\n");
-                if ($inBacktick && $id === T_VARIABLE) {
-                    $hasVar = true;
-                }
-
-                continue;
-            }
-            if ($token === '`') {
-                if (! $inBacktick) {
-                    $inBacktick = true;
-                    $startLine = $currentLine;
-                    $hasVar = false;
-                } else {
-                    if ($hasVar) {
-                        $lines[] = $startLine;
-                    }
-                    $inBacktick = false;
-                }
-            }
-        }
-
-        return array_values(array_unique($lines));
     }
 }

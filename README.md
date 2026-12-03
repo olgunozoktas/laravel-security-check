@@ -14,7 +14,7 @@ Fast, zero-AI static & runtime security checks for **Laravel, PHP, Database, Liv
 ## Highlights
 
 - **100 calibrated checks** across 7 groups: `config` (13), `database` (11), `code` (36), `livewire` (15), `alpine` (4), `frontend` (18), and `dependencies` (3) — including Filament, Octane, Horizon/Telescope/Pulse, GraphQL, multi-tenancy, and backup storage security.
-- **Single-pass Visitor engine + `--cache`**: file checks share one hot scan pass per file with a bounded 16 MB memory cap, raw-text pre-filtering, and SHA-1 per-file `ResultCache` (`--cache`) for sub-second repeat runs.
+- **Single-pass Visitor engine + `--cache`**: file checks share one hot scan pass per file with a bounded 16 MB memory cap, raw-text pre-filtering, one PHP tokenizer pass per file, one directory walk per root folder, the PCRE JIT turned on for the scan, and SHA-1 per-file `ResultCache` (`--cache`) for sub-second repeat runs. A cold scan of a 3,097-file app takes about 1.4 s (see [`docs/taint-and-architecture.md`](docs/taint-and-architecture.md)).
 - **1-hop intra-method taint tracking**: tracks variables assigned from HTTP request inputs across lines (`$url = $request->input('url'); Http::get($url);`) while clearing taint on `match`, `in_array`, `basename`, `realpath`, `(int)`, and `$request->validated()`.
 - **Comment & string-literal aware**: PHP `token_get_all` masking, Blade `{{-- ... --}}` stripping, and a JS/TS/JSX/Vue/Svelte lexer prevent false findings on comments and docs strings — and ensure commented-out authorization calls never silence real holes.
 - **Strict mode, baselines & diff scanning**: `--strict` elevates 16 defense-in-depth checks and enables strict-only rules; `--baseline` / `--generate-baseline` lets legacy apps fail CI only on *new* regressions; `--diff=<ref>` / `--staged` scans only changed files.
@@ -243,7 +243,7 @@ Available keys in `config/security-check.php`:
 - `ignore_paths`: glob patterns (`Str::is()`) excluded from reporting.
 - `disabled_checks`: check names or groups turned off by default.
 - `frontend_paths`: folders scanned for JS, TypeScript, React, Vue, and Svelte files.
-- `cache_path`: location of the per-file SHA-1 cache used when `--cache` is passed.
+- `cache_path`: location of the per-file SHA-1 cache used when `--cache` is passed. A change of the config, of `--strict`, of the package's checks or of your own checks in `checks_path` makes the cache start again.
 
 ---
 

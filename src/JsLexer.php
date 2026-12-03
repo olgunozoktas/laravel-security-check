@@ -12,6 +12,9 @@ final class JsLexer
         'new', 'yield', 'await', 'else', 'do', 'export', 'default',
     ];
 
+    /** The characters that the main loop treats in a special way; every other character is copied as it is. */
+    private const SPECIAL = "/'\"`{}";
+
     /**
      * Single-pass JS/TS/JSX/TSX comment stripper & extractor.
      *
@@ -29,6 +32,18 @@ final class JsLexer
         $templateExprDepth = [];
 
         while ($i < $len) {
+            // Fast path: a run without any character that starts a comment, a string, a template or a regex, or that
+            // moves a template expression, is copied in one step. Only its last token sets the regex-start state.
+            $span = strcspn($source, self::SPECIAL, $i);
+            if ($span > 0) {
+                $chunk = substr($source, $i, $span);
+                $out .= $chunk;
+                $line += substr_count($chunk, "\n");
+                $i += $span;
+                [$prevChar, $prevWord] = self::stateAfter($chunk, $prevChar, $prevWord);
+
+                continue;
+            }
             $ch = $source[$i];
             $next = $i + 1 < $len ? $source[$i + 1] : '';
 
@@ -246,6 +261,41 @@ final class JsLexer
         }
 
         return [$out, $comments];
+    }
+
+    /**
+     * The regex-start state after a plain run, the same as the character loop gives: spaces change nothing; a word
+     * (a letter, `_` or `$`, then letters, digits, `_` or `$`) sets both values; any other character clears the word.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function stateAfter(string $chunk, string $prevChar, string $prevWord): array
+    {
+        $end = strlen(rtrim($chunk, " \t\n\r\x0B\x0C")) - 1;
+        if ($end < 0) {
+            return [$prevChar, $prevWord];
+        }
+        $last = $chunk[$end];
+        if (! self::isWordChar($last)) {
+            return [$last, ''];
+        }
+        $start = $end;
+        while ($start > 0 && self::isWordChar($chunk[$start - 1])) {
+            $start--;
+        }
+        while ($start <= $end && ! ctype_alpha($chunk[$start]) && $chunk[$start] !== '_' && $chunk[$start] !== '$') {
+            $start++;
+        }
+        if ($start > $end) {
+            return [$last, ''];
+        }
+
+        return [$last, substr($chunk, $start, $end - $start + 1)];
+    }
+
+    private static function isWordChar(string $c): bool
+    {
+        return ctype_alnum($c) || $c === '_' || $c === '$';
     }
 
     private static function canStartRegex(string $prevChar, string $prevWord): bool
