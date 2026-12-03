@@ -12,8 +12,11 @@ namespace Olgun\SecurityCheck;
  */
 final class Baseline
 {
-    /** @param array<string, int> $counts fingerprint => accepted occurrence count */
-    public function __construct(private readonly array $counts = []) {}
+    /**
+     * @param  array<string, int>  $counts  fingerprint => accepted occurrence count
+     * @param  array<string, string>  $files  fingerprint => the file of the entry ('' when it has none)
+     */
+    public function __construct(private readonly array $counts = [], private readonly array $files = []) {}
 
     public static function load(string $path): self
     {
@@ -25,13 +28,15 @@ final class Baseline
             return new self([]);
         }
         $counts = [];
+        $files = [];
         foreach ($data['entries'] as $hash => $entry) {
             if (is_string($hash) && is_array($entry)) {
                 $counts[$hash] = max(1, (int) ($entry['count'] ?? 1));
+                $files[$hash] = is_string($entry['file'] ?? null) ? $entry['file'] : '';
             }
         }
 
-        return new self($counts);
+        return new self($counts, $files);
     }
 
     /** @param list<Finding> $findings */
@@ -74,10 +79,14 @@ final class Baseline
     /**
      * Filters out baselined findings: [kept findings, baselined count, stale baseline entries].
      *
+     * A `--diff` / `--staged` scan reads only some files, so an entry in a file that it did not read is not stale: it
+     * was not looked at. With $scannedFiles, only the entries of those files can be stale.
+     *
      * @param  list<Finding>  $findings
+     * @param  list<string>|null  $scannedFiles  the `--diff` / `--staged` file set; null for a full scan
      * @return array{0: list<Finding>, 1: int, 2: int}
      */
-    public function filter(array $findings): array
+    public function filter(array $findings, ?array $scannedFiles = null): array
     {
         if ($this->counts === []) {
             return [$findings, 0, 0];
@@ -98,8 +107,12 @@ final class Baseline
             $kept[] = $f;
         }
 
+        $scanned = $scannedFiles === null ? null : array_flip($scannedFiles);
         $stale = 0;
-        foreach ($remaining as $left) {
+        foreach ($remaining as $hash => $left) {
+            if ($scanned !== null && ! isset($scanned[$this->files[$hash] ?? ''])) {
+                continue;
+            }
             $stale += max(0, $left);
         }
 

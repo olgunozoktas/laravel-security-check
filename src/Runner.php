@@ -64,7 +64,7 @@ final class Runner
         $baselined = 0;
         $staleBaseline = 0;
         if ($baseline !== null) {
-            [$findings, $baselined, $staleBaseline] = $baseline->filter($findings);
+            [$findings, $baselined, $staleBaseline] = $baseline->filter($findings, $context->onlyFiles);
         }
         usort($findings, static fn (Finding $a, Finding $b): int => [$b->severity->rank(), $a->check, $a->file ?? '', $a->line ?? 0] <=> [$a->severity->rank(), $b->check, $b->file ?? '', $b->line ?? 0]);
         $durationMs = (int) round((hrtime(true) - $started) / 1_000_000);

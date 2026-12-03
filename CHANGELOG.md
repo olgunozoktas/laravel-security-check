@@ -23,6 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
 
 ### Fixed
+- **`--diff` / `--staged` scans gave false findings in checks that look for a protection anywhere in the app.** These checks read only the changed files, so a protection in an unchanged file did not count. A pull request that changed `routes/` got "POST /login has no rate limit" when the limiter was in an unchanged `LoginRequest`. The checks now read the whole app for the protection: `login-throttle`, `security-headers` (its CSP findings stay on the changed files), `eloquent-strict-mode`, `livewire-update-throttle`, the persistent middleware list of `middleware-not-repeated`, and the detection of tenancy (`multi-tenancy-bypass`) and of a Filament panel (`filament-admin-access`). Full scans give the same findings as before (5 Laravel applications).
+- A `--diff` / `--staged` scan with a baseline counted each entry in a file that it did not read as stale. Now only an entry in a scanned file can be stale.
+- A `--diff` / `--staged` scan with 0 changed files now says on stderr that nothing was scanned, so the empty report does not look like a pass. The exit code stays 0, and JSON and SARIF output stay valid.
 - `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
 - **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 2 real findings more):
   - `unsafe-deserialization` accepts an explicit `allowed_classes` list, reads options on the next lines, and reads only the call's own statement.

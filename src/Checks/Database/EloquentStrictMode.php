@@ -17,7 +17,8 @@ final class EloquentStrictMode extends DatabaseCheck
 
     public function run(Context $context): array
     {
-        $providers = $context->files->list(['app/Providers'], ['.php']);
+        // listAll(): under --diff the strict call may sit in an unchanged provider.
+        $providers = $context->files->listAll(['app/Providers'], ['.php']);
         if ($providers === []) {
             return [];
         }
