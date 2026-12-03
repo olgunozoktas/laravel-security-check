@@ -6,12 +6,18 @@ namespace Olgun\SecurityCheck\Checks\Code;
 
 use Olgun\SecurityCheck\BaseFileCheck;
 use Olgun\SecurityCheck\Context;
+use Olgun\SecurityCheck\SecretName;
 use Olgun\SecurityCheck\Severity;
 
 /** Weak password hashes (md5/sha1), non-CSPRNG randomness for secrets, ECB/DES/RC4 ciphers, loose comparisons on secrets and non-constant-time HMAC checks. */
 final class WeakCryptography extends BaseFileCheck
 {
-    private const SECRET_VAR = '(?:password|passwd|pwd|token|secret|api_?key|otp|pin|nonce|salt|reset_?code|verify_?code|session_?id|csrf|auth_?code|recovery|signature|hmac)';
+    /** Name words of a value that must be unpredictable: matched as whole word parts by SecretName. */
+    private const SECRET_WORDS = ['password', 'passwd', 'pwd', 'token', 'secret', 'api key', 'otp', 'pin', 'pincode', 'passcode',
+        'nonce', 'salt', 'reset code', 'verify code', 'verification code', 'session id', 'csrf', 'auth code', 'recovery', 'signature', 'hmac'];
+
+    /** Name words of a value that a loose == must never compare. */
+    private const COMPARE_WORDS = ['password', 'passwd', 'token', 'secret', 'signature', 'hmac', 'digest', 'otp', 'api key'];
 
     /**
      * One gate on the raw text for each rule below. A rule can match a masked line only when its gate matches the raw
@@ -53,14 +59,16 @@ final class WeakCryptography extends BaseFileCheck
             if ($open['password-hash'] && preg_match('/(?:(?<![\w>:$])(?:md5|sha1)\s*\([^;]*\$\w*(?:password|passwd|pwd)\w*|hash\s*\(\s*[\'"](?:md5|sha1)[\'"]\s*,[^;]*\$\w*(?:password|passwd|pwd)\w*)/i', $line) === 1) {
                 $out[] = $this->finding(Severity::High, 'A password is hashed with md5/sha1: fast unsalted hashes can be cracked offline at billions per second.', 'Use Hash::make() / Hash::check() (bcrypt or Argon2id).', $file, $ln, $code);
             }
-            if ($open['weak-random'] && preg_match('/\$\w*'.self::SECRET_VAR.'\w*|[\'"]\w*'.self::SECRET_VAR.'\w*[\'"]/i', $line) === 1
-                && preg_match('/(?<![\w>:$])(?:rand|mt_rand|srand|mt_srand|uniqid|str_shuffle|array_rand)\s*\(/', $line) === 1) {
+            if ($open['weak-random'] && preg_match('/(?<![\w>:$])(?:rand|mt_rand|srand|mt_srand|uniqid|str_shuffle|array_rand)\s*\(/', $line) === 1
+                && preg_match_all('/\$(\w+)|[\'"](\w+)[\'"]/', $line, $names) > 0
+                && SecretName::any(array_filter([...$names[1], ...$names[2]]), self::SECRET_WORDS)) {
                 $out[] = $this->finding(Severity::High, 'A predictable non-cryptographic RNG (rand/mt_rand/uniqid/str_shuffle) is used for a security-sensitive token, secret or code.', 'Use random_bytes(), random_int(), Str::random() or Str::uuid().', $file, $ln, $code);
             }
             if ($open['weak-cipher'] && preg_match('/(?<![\w>:$])openssl_encrypt\s*\([^;]*[\'"](?:[^\'"]*-ecb|des(?:-[a-z0-9]+)?|rc4(?:-[a-z0-9]+)?|bf-[a-z0-9]+)[\'"]/i', $line) === 1) {
                 $out[] = $this->finding(Severity::High, 'openssl_encrypt() uses a broken or unauthenticated cipher mode (ECB, DES, RC4 or Blowfish).', 'Use Laravel\'s Crypt facade (AES-256-CBC/GCM with HMAC) or aes-256-gcm with a random IV.', $file, $ln, $code);
             }
-            if ($open['loose-compare'] && preg_match('/\$\w*(?:password|passwd|token|secret|signature|hmac|digest|otp|api_?key)\w*\s*(?:==|!=)(?!=)/i', $line) === 1
+            if ($open['loose-compare'] && preg_match_all('/\$(\w+)\s*(?:==|!=)(?!=)/', $line, $compared) > 0
+                && SecretName::any($compared[1], self::COMPARE_WORDS)
                 && preg_match('/(?:==|!=)\s*(?:null|false|true|\'\'|"")/i', $line) !== 1) {
                 $out[] = $this->finding(Severity::High, 'Loose comparison (== / !=) on a password, token, secret or signature is vulnerable to PHP type juggling and timing attacks.', 'Use hash_equals($expected, $provided) for tokens/signatures and Hash::check() for passwords.', $file, $ln, $code);
             } elseif ($open['timing-compare'] && preg_match('/(?:hash_hmac\s*\([^)]+\)\s*(?:===|!==)|\$\w*(?:signature|hmac|webhook_?sig|expected_?sig)\w*\s*(?:===|!==))/i', $line) === 1

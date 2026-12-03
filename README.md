@@ -120,48 +120,48 @@ protected $guarded = [];
 
 | Group | Check | CWE | What it finds |
 |---|---|---|---|
-| `alpine` | `blade-in-alpine-expression` | CWE-79 | Server data inside an Alpine expression attribute (`x-data`, `x-init`, `@click`, `:bind` …): HTML-escaping does not protect JavaScript. Respects `safe_alpine_expressions` and skips Blade `<x-...>` component props. |
+| `alpine` | `blade-in-alpine-expression` | CWE-79 | Server data inside an Alpine expression attribute (`x-data`, `x-init`, `@click`, `:bind` …): HTML-escaping does not protect JavaScript. Respects `safe_alpine_expressions` and skips Blade `<x-...>` component props. Accepts output that cannot hold a quote: numbers (`count()`, `(int)`, `$loop->index`), a class constant, a ternary of string literals. |
 | `alpine` | `persisted-secret` | CWE-922 | `$persist` writes plain-text `localStorage` that any script on the origin reads and that survives logout. |
 | `alpine` | `url-binding` | CWE-79 | An Alpine-bound `href`, `src`, `action` or `formaction` without scheme validation. Skips `<x-...>` Blade component props and configured `safe_url_functions`. |
 | `alpine` | `x-html` | CWE-79 | `x-html` writes into `innerHTML` and compiles Alpine directives inside it (skips `DOMPurify.sanitize(...)`). |
-| `code` | `broadcast-channels` | CWE-862 | `routes/channels.php` callbacks unconditionally returning `true`, letting any authenticated user subscribe to private/presence WebSocket channels. |
+| `code` | `broadcast-channels` | CWE-862 | `routes/channels.php` callbacks unconditionally returning `true` (also `fn (User $u): bool => true`), letting any authenticated user subscribe to private/presence WebSocket channels. |
 | `code` | `client-file-name` | CWE-22 | An upload stored under `getClientOriginalName()`: path traversal, `.php` extensions and filename collisions are client-controlled. |
 | `code` | `code-execution` | CWE-94 | Dynamic PHP code execution sinks: `eval()`, `create_function()`, `preg_replace` `/e`, request/taint-controlled `include`/`require`, `call_user_func` and `Blade::render`/`compileString`. |
 | `code` | `command-injection` | CWE-78 | Shell execution (`exec`, `shell_exec`, `system`, `passthru`, `popen`, `proc_open`, real tokenizer backticks, `Process::run` string commands) built from variables or tainted request inputs without argument arrays or `escapeshellarg()`. |
 | `code` | `csrf-exceptions` | CWE-352 | URIs excluded from CSRF verification (wildcards outside webhooks flagged as medium). |
-| `code` | `debug-leftovers` | CWE-489 | `phpinfo()`, `xdebug_info()`, `dd()`, `dump()`, `var_dump()`, `ray()`, `@dd` and `@dump` left in application code or views. |
+| `code` | `debug-leftovers` | CWE-489 | `phpinfo()`, `xdebug_info()`, `dd()`, `dump()`, `var_dump()`, `ray()`, `@dd` and `@dump` left in application code or views. A method named `dump()` is not a call. |
 | `code` | `env-auth-bypass` | CWE-489 | Environment checks (`APP_ENV !== 'production'` or `app()->isLocal()`) bypassing auth, gates, middleware, or webhook signature verification. |
 | `code` | `env-outside-config` | CWE-1188 | `env()` outside `config/`: returns `null` after `php artisan config:cache`. |
 | `code` | `filament-admin-access` | CWE-862 | Filament installed without `User` implementing `FilamentUser::canAccessPanel()` (or unconditionally returning `true`). |
-| `code` | `forms-without-csrf` | CWE-352 | A Blade POST `<form>` missing `@csrf`. |
+| `code` | `forms-without-csrf` | CWE-352 | A Blade POST `<form>` missing `@csrf` (the tag may span lines; the whole form up to `</form>` is read). |
 | `code` | `horizon-telescope-auth` | CWE-862 | `Horizon::auth()`, `Telescope::auth()`, or `viewHorizon`/`viewTelescope`/`viewPulse` gates unconditionally returning `true`. |
 | `code` | `insecure-tls` | CWE-295 | Disabled TLS verification (`Http::withoutVerifying()`, `CURLOPT_SSL_VERIFYPEER => false`, `'verify' => false`, `'verify_peer' => false`). |
-| `code` | `login-throttle` | CWE-307 | A `POST /login` or `two-factor-challenge` route without rate limiting. |
+| `code` | `login-throttle` | CWE-307 | A `POST /login` or `two-factor-challenge` route without rate limiting. A `RateLimiter` call counts only in login code. |
 | `code` | `mass-assignment` | CWE-915 | `$guarded = []`, `Model::unguard()`, or writing `$request->all()`/`$request->input()` directly into a model. |
 | `code` | `non-expiring-signed-url` | CWE-613 | Permanent `URL::signedRoute()` used for auth, magic-login, verification, reset, invite, impersonate, download or billing flows instead of `URL::temporarySignedRoute()`. |
 | `code` | `octane-state-leak` | CWE-362 | Laravel Octane container singletons capturing `$app['request']`/`Auth::user()`, or mutable static properties holding per-request user/tenant state. |
 | `code` | `open-redirect` | CWE-601 | Redirecting to request-supplied or 1-hop tainted URLs (`redirect()`, `redirect()->away()`, `header('Location: ...')`). |
-| `code` | `path-traversal` | CWE-22 | Filesystem or `Storage` read/write/delete/download paths derived from request input or 1-hop tainted variables without `basename()`/`realpath()`. |
+| `code` | `path-traversal` | CWE-22 | Filesystem or `Storage` read/write/delete/download paths derived from request input or 1-hop tainted variables without `basename()`/`realpath()`. The temporary path of an upload is not input; its client file name is. |
 | `code` | `raw-sql` | CWE-89 | Raw SQL (`DB::select`/`selectOne`/`scalar`/`raw`/`unprepared`, `*Raw`, `sprintf`, `PDO::query`/`exec`) built from interpolated, concatenated or 1-hop tainted variables. |
 | `code` | `secrets-in-code` | CWE-798 | Hardcoded live secrets (Stripe, AWS, private keys, GitHub, Slack, Google/Firebase, OpenAI, Anthropic, SendGrid, Mailgun, npm), remote DB URIs with passwords, or tracked `.env`/key files in git. |
 | `code` | `sensitive-data-in-logs` | CWE-532 | Logging raw `$request->all()`, headers, passwords, tokens or secrets, or attaching secret keys to visible `Context::add()`. |
 | `code` | `sensitive-endpoint-throttle` | CWE-307 | Password-reset, OTP verification, email verification notification, or magic-link POST endpoints missing `throttle` middleware or `RateLimiter`. |
-| `code` | `session-fixation` | CWE-384 | Manual `Auth::login()`/`attempt()` without `session()->regenerate()` or `Auth::logout()` without `session()->invalidate()`. |
+| `code` | `session-fixation` | CWE-384 | Manual `Auth::login()`/`attempt()` without `session()->regenerate()` or `Auth::logout()` without `session()->invalidate()` (or `flush()` + `regenerate()`). A form request that logs in is checked against the controller or action that type-hints it. |
 | `code` | `ssrf-request` | CWE-918 | Outbound HTTP requests (`Http::*`, `curl_init`, Guzzle `->request`) made to request-supplied or 1-hop tainted URLs. |
 | `code` | `svg-upload-allowed` | CWE-434 | Upload validation rules (`mimes:`, `mimetypes:`, `extensions:`, `File::types`) explicitly permitting SVG files (stored XSS risk). |
 | `code` | `unencrypted-sensitive-job` | CWE-312 | Queued `ShouldQueue` jobs holding password/token/secret/card/SSN properties without implementing `ShouldBeEncrypted`. |
-| `code` | `unescaped-blade` | CWE-79 | `{!! !!}` raw HTML output and `json_encode()` in Blade without `JSON_HEX_TAG`. |
+| `code` | `unescaped-blade` | CWE-79 | `{!! !!}` raw HTML output and `json_encode()` in Blade without `JSON_HEX_TAG`. Skips plain-text mail views (`mail/**/*-text.blade.php`, `mail/**/text/`) and output that no user controls (`csrf_field()`, `e()`, `nl2br(e())`, a literal `route()`/`url()`/`asset()`/`__()`, `$slot`, `$attributes`). |
 | `code` | `unprotected-routes` | CWE-862 | State-changing routes (`POST`, `PUT`, `PATCH`, `DELETE`) without `auth`, `signed`, `can` or role/permission middleware. |
-| `code` | `unsafe-deserialization` | CWE-502 | `unserialize()` without `['allowed_classes' => false]` and dynamic `phar://` stream wrapper paths. |
-| `code` | `unscoped-cache-key` | CWE-639 | `Cache::remember()` / `rememberForever()` using a static literal key while reading `auth()`/`$request->user()` inside the callback (cross-user leak). |
+| `code` | `unsafe-deserialization` | CWE-502 | `unserialize()` without `['allowed_classes' => false]` or an explicit class list (also on the next lines), and dynamic `phar://` stream wrapper paths. |
+| `code` | `unscoped-cache-key` | CWE-639 | `Cache::remember()` / `rememberForever()` / `flexible()` (also after `store()` or `tags()`) using a static literal key while reading `auth()`/`$request->user()` inside the callback (cross-user leak). |
 | `code` | `unvalidated-uploads` | CWE-434 | Uploaded files stored in a file with no MIME/type validation rule (`mimes`, `mimetypes`, `image`, `File::types`). |
 | `code` | `variable-overwrite` | CWE-621 | `extract()` without `EXTR_SKIP` and 1-argument `parse_str()` overwriting local PHP variables. |
 | `code` | `weak-authorization` | CWE-863 | `loginUsingId`/`onceUsingId` from request input, unconditional `Gate::before(fn () => true)`, and `withoutMiddleware()` stripping auth/CSRF. |
-| `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. |
+| `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. Secret names are matched by whole word parts (`$resetToken`, `$pin`; not `$shipping`). |
 | `code` | `webhook-signature` | CWE-345 | Webhook POST/PUT/PATCH routes whose controller lacks webhook signature verification middleware or HMAC/SDK signature checks. |
 | `code` | `xxe-injection` | CWE-611 | External XML entity flags (`LIBXML_NOENT`, `LIBXML_DTDLOAD`, `libxml_disable_entity_loader(false)`). |
 | `code` | `zip-slip` | CWE-22 | `ZipArchive::extractTo()` without validating archive entry names against `..` directory traversal. |
-| `config` | `app-key` | CWE-321 | Empty or short (`< 32` byte) `APP_KEY`. |
+| `config` | `app-key` | CWE-321 | Empty `APP_KEY`, or a key of the wrong length for `app.cipher` (16 bytes for AES-128, 32 for AES-256). |
 | `config` | `auth-config` | CWE-916 | Weak `app.cipher`, low bcrypt rounds (`< 10`), unthrottled password reset brokers, non-expiring Sanctum tokens, and private `local` disk rooted under `public/`. |
 | `config` | `cookie-encryption-bypass` | CWE-315 | Cookies excluded from `EncryptCookies` (`encryptCookies(except: [...])`), high severity for auth/session/token/secret cookie names; skips standard UI preference cookies. |
 | `config` | `cors` | CWE-942 | Wildcard CORS origins (`*` or `.*` pattern), high severity when `supports_credentials` is enabled. |
@@ -183,7 +183,7 @@ protected $guarded = [];
 | `database` | `eloquent-strict-mode` | CWE-915 | Strict mode (`--strict`): verifies `Model::shouldBeStrict()`/`preventSilentlyDiscardingAttributes()` and `Relation::enforceMorphMap()` in `app/Providers/`. |
 | `database` | `multi-tenancy-bypass` | CWE-639 | Raw `DB::table()` queries in multi-tenant apps bypassing Eloquent global tenant scopes without an explicit tenant/workspace/team filter. |
 | `database` | `scoped-route-bindings` | CWE-639 | Nested parent/child Eloquent model routes missing `->scopeBindings()` or explicitly calling `->withoutScopedBindings()`. |
-| `database` | `sensitive-columns-exposure` | CWE-915 | Privileged/secret columns in Eloquent `$fillable` (`is_admin`, `role`, `balance`, `stripe_id`, `two_factor_secret` …), `makeVisible()` on secrets/passwords, and secret casts stored unencrypted. |
+| `database` | `sensitive-columns-exposure` | CWE-915 | Privileged/secret columns in Eloquent `$fillable` (`is_admin`, `role`, `balance`, `stripe_id`, `two_factor_secret` …), `makeVisible()` on secrets/passwords, and secret casts stored unencrypted. `role`, `roles`, `permission`, `permissions` and `admin` count only on account and membership models (an `Authenticatable` or `Pivot` model, an account-like class name, or a person foreign key such as `user_id` in `$fillable`). |
 | `database` | `unsafe-db-operations` | CWE-89 | Runtime `DB::unprepared()`, disabled foreign key constraints, `withoutGlobalScopes()`, `ddRawSql()`, and `DB::enableQueryLog()` in application code. |
 | `dependencies` | `composer-audit` | CWE-1104 | Runs `composer audit --locked` to report installed PHP packages with known security advisories. |
 | `dependencies` | `dependency-lockfiles` | CWE-829 | Insecure `http://` or `git://` package URLs, `secure-http: false` in `composer.json`, and missing application lockfiles. |
@@ -197,7 +197,7 @@ protected $guarded = [];
 | `frontend` | `js-dynamic-code-execution` | CWE-95 | Browser `eval()`, `new Function()`, string-argument `setTimeout`/`setInterval`, and URL-tainted dynamic `import()`. |
 | `frontend` | `js-open-redirect` | CWE-601 | Client-side navigation (`location.href`, `location.assign`, `location.replace`, `window.open`) driven directly from URL query/hash/referrer parameters. |
 | `frontend` | `js-prototype-pollution` | CWE-1321 | Direct writes to `__proto__` / `constructor.prototype` or deep-merging untrusted parsed JSON/URL parameters without prototype key guards. |
-| `frontend` | `js-weak-random` | CWE-338 | Predictable `Math.random()` used for tokens, nonces, CSRF values, OTPs, secrets or session IDs. |
+| `frontend` | `js-weak-random` | CWE-338 | Predictable `Math.random()` used for tokens, nonces, CSRF values, OTPs, secrets or session IDs (names matched by whole word parts: `otpCode`, not `spinnerId`). |
 | `frontend` | `jwt-decode-without-verify` | CWE-347 | `jwt.decode()`/`jwtDecode()` parsing JWT claims without signature verification. |
 | `frontend` | `post-message-origin` | CWE-346 | `addEventListener('message', ...)` handlers missing an `event.origin` check and `postMessage(..., '*')` sending sensitive data. |
 | `frontend` | `react-dangerous-html` | CWE-79 | React `dangerouslySetInnerHTML` without a sanitizer, unescaped `JSON.stringify` in script tags, `javascript:` JSX URLs, and URL-tainted `href`/`src`/`action` props. |

@@ -18,6 +18,9 @@ final class SensitiveColumnsExposure extends DatabaseCheck implements FileCheck
         'two_factor_secret', 'two_factor_recovery_codes', 'api_token', 'secret_key', 'remember_token',
     ];
 
+    /** Privilege columns that matter only on an account model: a chat message's `role` or a menu's `permission` is data. */
+    private const ACCOUNT_ONLY = ['admin', 'role', 'roles', 'permission', 'permissions'];
+
     private const SECRET_VISIBLE = '/->makeVisible\s*\([^;]*(?:password|remember_token|two_factor_secret|two_factor_recovery_codes|api_key|api_secret|private_key|access_token|refresh_token|webhook_secret|client_secret|\bsecret\b)/i';
 
     private const SECRET_PLAIN_CAST = '/[\'"](api_secret|private_key|two_factor_secret|two_factor_recovery_codes|access_token|refresh_token|webhook_secret|client_secret)[\'"]\s*=>\s*[\'"](string|array|json|object)[\'"]/i';
@@ -56,11 +59,18 @@ final class SensitiveColumnsExposure extends DatabaseCheck implements FileCheck
             return $out;
         }
 
+        // An account, or a membership row that grants one a role (a team_user pivot, a Membership model).
+        $account = preg_match('/\bextends\s+(?:\\\\?Illuminate\\\\Foundation\\\\Auth\\\\User|Authenticatable|(?:\\\\?Illuminate\\\\Database\\\\Eloquent\\\\Relations\\\\)?(?:Pivot|MorphPivot))\b'
+            .'|\bclass\s+\w*(?:User|Admin|Member|Account|Customer|Staff|Employee|Team|Role)\w*/', $text) === 1;
+        // A row that ties a person to a role (`teacher_id` + `role`) is a membership, whatever the class is called.
+        $person = '/[\'"](?:\w+_)?(?:user|member|teacher|student|owner|employee|staff|customer|account|admin|manager|moderator)_id[\'"]/';
         if (preg_match('/\$fillable\s*=\s*\[(.*?)\]/s', $text, $m, PREG_OFFSET_CAPTURE) === 1) {
             $blockOffset = (int) $m[1][1];
+            $account = $account || preg_match($person, $m[1][0]) === 1;
             if (preg_match_all('/[\'"]([a-zA-Z0-9_]+)[\'"]/', $m[1][0], $cols, PREG_OFFSET_CAPTURE) > 0) {
                 foreach ($cols[1] as [$col, $colOffset]) {
-                    if (in_array(strtolower($col), self::PRIVILEGED_FILLABLE, true)) {
+                    $lower = strtolower($col);
+                    if (in_array($lower, self::PRIVILEGED_FILLABLE, true) && ($account || ! in_array($lower, self::ACCOUNT_ONLY, true))) {
                         $line = substr_count($text, "\n", 0, $blockOffset + $colOffset) + 1;
                         $out[] = $this->finding(Severity::Medium, "Sensitive/privileged column \"$col\" is listed in \$fillable: mass assignment can overwrite privileges, billing fields or secrets.", "Remove \"$col\" from \$fillable and assign it explicitly on the model after authorization.", $file, $line, $rawLines[$line - 1] ?? $col);
                     }

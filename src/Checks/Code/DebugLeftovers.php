@@ -43,6 +43,8 @@ final class DebugLeftovers extends BaseFileCheck
         foreach ($masked as $i => $line) {
             $ln = $i + 1;
             $code = $raw[$i] ?? $line;
+            // A definition (`public function dump()` of a DTO or a collection class) is not a call.
+            $line = (string) preg_replace('/\bfunction\s+&?\w+/', 'function _', $line);
             if (preg_match('/(?<![\w>:$])(?:phpinfo|xdebug_info)\s*\(/', $line) === 1) {
                 $out[] = $this->finding(Severity::High, 'phpinfo()/xdebug_info() exposes full PHP configuration, environment variables and server internals.', 'Remove phpinfo()/xdebug_info() from application code.', $file, $ln, $code);
             } elseif (preg_match('/(?<![\w>:$])(?:dd|dump|ddd|var_dump|ray)\s*\(/', $line) === 1) {

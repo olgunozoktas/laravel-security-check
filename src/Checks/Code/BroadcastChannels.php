@@ -27,7 +27,7 @@ final class BroadcastChannels extends BaseFileCheck
         $rawLines = $context->files->lines($file);
         $out = [];
 
-        $rx = '/Broadcast::channel\s*\(\s*[\'"]([^\'"]+)[\'"]\s*,\s*(?:static\s+)?(?:fn\s*\([^)]*\)\s*=>\s*true\b|function\s*\([^)]*\)(?:\s*:\s*\w+)?\s*\{\s*return\s+true\s*;\s*\})/s';
+        $rx = '/Broadcast::channel\s*\(\s*[\'"]([^\'"]+)[\'"]\s*,\s*(?:static\s+)?(?:fn\s*\([^)]*\)(?:\s*:\s*\??[\w\\\\]+)?\s*=>\s*true\b|function\s*\([^)]*\)(?:\s*:\s*\w+)?\s*\{\s*return\s+true\s*;\s*\})/s';
         if (preg_match_all($rx, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) > 0) {
             foreach ($matches as $m) {
                 $channel = $m[1][0];

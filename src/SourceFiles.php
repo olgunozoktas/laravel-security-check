@@ -137,6 +137,29 @@ final class SourceFiles
         return $this->lists[$key] = array_values(array_unique($out));
     }
 
+    /**
+     * Like list(), but never restricted by `--diff`/`--staged`: for a check that must read the unchanged files that a
+     * changed file depends on (a controller that uses a changed form request).
+     *
+     * @param  list<string>  $dirs
+     * @param  list<string>  $suffixes
+     * @return list<string>
+     */
+    public function listAll(array $dirs, array $suffixes): array
+    {
+        $out = [];
+        foreach ($dirs as $dir) {
+            foreach ($this->tree->files($dir) as [$relative, $size]) {
+                if ($size <= self::MAX_BYTES && $this->hasAnySuffix($relative, $suffixes)) {
+                    $out[] = $relative;
+                }
+            }
+        }
+        sort($out);
+
+        return array_values(array_unique($out));
+    }
+
     public function text(string $relative): string
     {
         $this->seen[$relative] = true;
