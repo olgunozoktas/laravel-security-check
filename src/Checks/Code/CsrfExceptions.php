@@ -13,6 +13,11 @@ final class CsrfExceptions extends BaseCheck
 {
     public function group(): string { return 'code'; }
 
+    public function appliesToDiff(array $changedFiles): bool
+    {
+        return self::anyPathPrefix($changedFiles, ['bootstrap/app.php', 'app/Http/Middleware/VerifyCsrfToken.php']);
+    }
+
     public function run(Context $context): array
     {
         $out = [];
@@ -20,7 +25,7 @@ final class CsrfExceptions extends BaseCheck
             if (! $context->files->exists($file)) {
                 continue;
             }
-            $text = $context->files->text($file);
+            $text = $context->files->phpText($file);
             if (! preg_match('/(?:validateCsrfTokens\s*\(\s*except\s*:\s*|\$except\s*=\s*)\[(.*?)\]/s', $text, $m, PREG_OFFSET_CAPTURE)) {
                 continue;
             }

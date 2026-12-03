@@ -14,10 +14,10 @@ namespace Olgun\SecurityCheck;
  */
 interface Check
 {
-    /** A stable machine name: `--only=` and the JSON output use it. */
+    /** A stable machine name: `--only=`, `--except=` and machine reports use it. */
     public function name(): string;
 
-    /** `config`, `code`, `livewire` or `dependencies`. */
+    /** `config`, `database`, `code`, `livewire`, `alpine`, `frontend` or `dependencies`. */
     public function group(): string;
 
     /** False when the check does not apply to this app (it is listed as skipped, never as passed). */

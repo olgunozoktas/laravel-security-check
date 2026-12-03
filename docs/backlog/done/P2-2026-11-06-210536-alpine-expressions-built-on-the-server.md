@@ -3,6 +3,7 @@
 Created: 2026-11-07 (UTC)
 Priority: **P2**
 GitHub Issue: [#8](https://github.com/olgunozoktas/laravel-security-check/issues/8)
+Done: 2026-12-03 — implemented safe_alpine_expressions, safe_url_functions, and Blade <x-…> component tag skipping in Alpine checks, covered in Pest tests.
 Tags: false-finding, option, checks, back-end
 Size: M
 Status legend: `- [ ]` = to do, `- [x]` = implemented
@@ -20,11 +21,11 @@ Status legend: `- [ ]` = to do, `- [x]` = implemented
 
 ## Items
 
-- [ ] An option (`safe_alpine_expressions`, the same shape as `safe_raw_output`): exact expressions that are code on
+- [x] An option (`safe_alpine_expressions`, the same shape as `safe_raw_output`): exact expressions that are code on
       purpose, each with its reason in the config.
-- [ ] `url-binding`: skip a `:prop` on an `<x-…>` component tag.
-- [ ] `url-binding`: an option for sanitizer functions (`safe_url_functions`, for example `['safeUrl']`).
-- [ ] Tests: each shape is silent when marked or on a component tag, and still found otherwise.
+- [x] `url-binding`: skip a `:prop` on an `<x-…>` component tag.
+- [x] `url-binding`: an option for sanitizer functions (`safe_url_functions`, for example `['safeUrl']`).
+- [x] Tests: each shape is silent when marked or on a component tag, and still found otherwise.
 
 ## Acceptance
 

@@ -9,10 +9,12 @@ use Olgun\SecurityCheck\BaseCheck;
 use Olgun\SecurityCheck\Context;
 use Olgun\SecurityCheck\Severity;
 
-/** `composer audit --locked`: the installed packages with a known security advisory. It reads the advisory list over the network once. */
+/** `composer audit --locked`: the installed PHP packages with a known security advisory. */
 final class ComposerAudit extends BaseCheck
 {
     public function group(): string { return 'dependencies'; }
+
+    public function requiresNetwork(): bool { return true; }
 
     public function applies(Context $context): bool
     {

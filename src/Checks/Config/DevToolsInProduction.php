@@ -11,7 +11,15 @@ use Olgun\SecurityCheck\Severity;
 /** Debug tools that show queries, requests and sessions: in `require` they ship to production. */
 final class DevToolsInProduction extends BaseCheck
 {
-    private const TOOLS = ['barryvdh/laravel-debugbar' => 'Debugbar', 'fruitcake/laravel-debugbar' => 'Debugbar', 'beyondcode/laravel-query-detector' => 'Query Detector', 'itsgoingd/clockwork' => 'Clockwork'];
+    private const TOOLS = [
+        'barryvdh/laravel-debugbar' => 'Debugbar',
+        'fruitcake/laravel-debugbar' => 'Debugbar',
+        'beyondcode/laravel-query-detector' => 'Query Detector',
+        'itsgoingd/clockwork' => 'Clockwork',
+        'spatie/laravel-ray' => 'Ray',
+        'laravel/pail' => 'Pail',
+        'laravel/boost' => 'Laravel Boost',
+    ];
 
     public function group(): string { return 'config'; }
 
