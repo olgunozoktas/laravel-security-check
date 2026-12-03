@@ -37,6 +37,10 @@ it('tracks 1-hop intra-method request taint across sinks and clears taint on san
         ."function good(\$request) {\n"
         ."    \$sort = match (\$request->input('sort')) { 'title' => 'title', default => 'created_at' };\n"
         ."    Post::orderBy(\$sort)->get();\n"
+        ."    \$dir = \$request->input('dir') === 'asc' ? 'asc' : 'desc';\n"
+        ."    \$query->orderByRaw(\"created_at {\$dir} nulls last\");\n"
+        ."    \$back = \$request->query('back');\n"
+        ."    \$r = is_string(\$back) && preg_match('~^/(?!/)[^\\s\\\\\\\\]*$~', \$back) === 1 ? redirect()->to(\$back) : to_route('home');\n"
         ."    \$file = basename(\$request->input('file'));\n"
         ."    file_get_contents('/tmp/' . \$file);\n"
         ."    \$col = \$request->input('col');\n"
@@ -54,6 +58,8 @@ it('tracks 1-hop intra-method request taint across sinks and clears taint on san
 
     expect(check(Database\DynamicSqlIdentifiers::class, ['app/C.php' => $sanitized]))->toBe([]);
     expect(check(Code\PathTraversal::class, ['app/C.php' => $sanitized]))->toBe([]);
+    expect(check(Code\OpenRedirect::class, ['app/C.php' => $sanitized]))->toBe([]);
+    expect(severities(check(Code\RawSql::class, ['app/C.php' => $sanitized])))->toBe(['low']);
 });
 
 it('elevates defense-in-depth findings, enables strict-only checks and enforces ignore reasons in --strict mode', function () {

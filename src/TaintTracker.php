@@ -14,9 +14,11 @@ namespace Olgun\SecurityCheck;
  */
 final class TaintTracker
 {
-    private const SOURCE = '/(?:\$request->(?:input|query|post|get|string|header|cookie|route|all|only|except)\s*\(|\$request->(?!user\b|validated\b|safe\b|integer\b|float\b|boolean\b|enum\b|ip\b|ips\b|method\b|isMethod\b|has\b|filled\b|missing\b|file\b|hasFile\b|session\b|routeIs\b|fullUrl\b|url\b|path\b)[a-zA-Z_]\w*\b|\brequest\s*\(\s*[\'"]|\brequest\s*\(\s*\)\s*->|\$_(?:GET|POST|REQUEST|COOKIE)\s*\[)/';
+    private const SOURCE = '/(?:\$request->(?:input|query|post|get|string|header|cookie|route|all|only|except)\s*\(|\$request->(?!user\b|validated\b|safe\b|integer\b|float\b|boolean\b|enum\b|ip\b|ips\b|method\b|isMethod\b|has\b|filled\b|missing\b|file\b|hasFile\b|session\b|routeIs\b|fullUrl\b|url\b|path\b)[a-zA-Z_]\w*\b(?!\s*\()|\brequest\s*\(\s*[\'"]|\brequest\s*\(\s*\)\s*->|\$_(?:GET|POST|REQUEST|COOKIE)\s*\[)/';
 
     private const SANITIZER = '/\b(?:match\s*\(|basename\s*\(|realpath\s*\(|intval\s*\(|floatval\s*\(|boolval\s*\(|filter_var\s*\(|escapeshellarg\s*\(|escapeshellcmd\s*\(|Str::slug\s*\(|Str::uuid\s*\(|Hash::make\s*\(|bcrypt\s*\(|preg_replace\s*\(|->validated\s*\(|->safe\s*\(|->integer\s*\(|->float\s*\(|->boolean\b|->enum\s*\()|\(\s*(?:int|integer|float|double|bool|boolean)\s*\)/i';
+
+    private const TERNARY_LITERAL = '/\?\s*[\'"][^\'"]*[\'"]\s*:\s*[\'"][^\'"]*[\'"]\s*;?\s*$/';
 
     /**
      * Computes the set of tainted `$var` names active at the start of each 0-based line index.
@@ -35,10 +37,8 @@ final class TaintTracker
                 $tainted = [];
             }
 
-            // Record active tainted vars BEFORE evaluating assignments on this line (so sinks on this line see prior taint).
-            $map[$i] = $tainted;
-
-            // Clear taint when a variable is validated by an allow-list guard (`in_array($x, ...)`, `preg_match(..., $x)`).
+            // Clear taint when a variable is validated by an allow-list guard (`in_array($x, ...)`, `preg_match(..., $x)`),
+            // including inline same-line guards such as `preg_match('~^/(?!/)~', $next) ? redirect()->to($next) : ...`.
             if ($tainted !== [] && preg_match('/\b(?:in_array|array_key_exists)\s*\(\s*(\$[a-zA-Z_]\w*)/', $line, $gm) === 1) {
                 unset($tainted[$gm[1]]);
             }
@@ -46,12 +46,15 @@ final class TaintTracker
                 unset($tainted[$gm[1]]);
             }
 
+            // Record active tainted vars BEFORE evaluating assignments on this line (so sinks on this line see prior taint).
+            $map[$i] = $tainted;
+
             // Track simple scalar assignments: `$var = <rhs>;`
             if (preg_match('/^\s*(\$[a-zA-Z_]\w*)\s*=(?!=|>)\s*(.+)$/', $line, $m) === 1) {
                 $var = $m[1];
                 $rhs = $m[2];
 
-                if (preg_match(self::SANITIZER, $rhs) === 1) {
+                if (preg_match(self::SANITIZER, $rhs) === 1 || preg_match(self::TERNARY_LITERAL, $rhs) === 1) {
                     unset($tainted[$var]);
 
                     continue;

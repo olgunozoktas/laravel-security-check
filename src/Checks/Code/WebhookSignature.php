@@ -15,7 +15,7 @@ final class WebhookSignature extends BaseCheck
 {
     private const VERIFY_MW = '/webhook|signature|signed|verify|stripe|paddle|github|shopify|twilio|slack/i';
 
-    private const VERIFY_CODE = '/hash_equals\s*\(|constructEvent\s*\(|verifyHeader\s*\(|hasValidSignature|hash_hmac\s*\(|VerifyWebhook|WebhookSignature|openssl_verify\s*\(|sodium_crypto_sign_verify/i';
+    private const VERIFY_CODE = '/hash_equals\s*\(|constructEvent\s*\(|verifyHeader\s*\(|hasValidSignature|hash_hmac\s*\(|VerifyWebhook|WebhookSignature|verifySignature\s*\(|isValidSignature\s*\(|(?:::|->)verifies\s*\(|openssl_verify\s*\(|sodium_crypto_sign_verify/i';
 
     public function group(): string { return 'code'; }
 
