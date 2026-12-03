@@ -23,18 +23,22 @@ final class FormsWithoutCsrf extends BaseFileCheck
         if (stripos($context->files->text($file), '<form') === false) {
             return [];
         }
-        $lines = $context->files->bladeLines($file);
+        $text = implode("\n", $context->files->bladeLines($file));
         $raw = $context->files->lines($file);
         $out = [];
 
-        foreach ($lines as $i => $line) {
-            if (preg_match('/<form\b[^>]*\bmethod\s*=\s*["\']?post/i', $line) !== 1 || preg_match('/wire:submit|x-on:submit|@submit|action\s*=\s*"https?:\/\//i', $line) === 1) {
+        // The whole <form ...> tag (it may span lines; a quoted value may hold "->"), then its body up to </form>.
+        preg_match_all('/<form\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', $text, $tags, PREG_OFFSET_CAPTURE);
+        foreach ($tags[0] as [$tag, $offset]) {
+            if (preg_match('/\bmethod\s*=\s*["\']?post/i', $tag) !== 1 || preg_match('/wire:submit|x-on:submit|@submit|action\s*=\s*"https?:\/\//i', $tag) === 1) {
                 continue;
             }
-            $form = implode("\n", array_slice($lines, $i, 30));
-            $end = stripos($form, '</form>');
-            if (! preg_match('/@csrf|csrf_field\(\)|csrf_token\(\)|name="_token"/', $end === false ? $form : substr($form, 0, $end))) {
-                $out[] = $this->finding(Severity::Medium, 'A POST form with no @csrf.', 'Add @csrf as the form\'s first line.', $file, $i + 1, $raw[$i] ?? $line);
+            $start = $offset + strlen($tag);
+            $end = stripos($text, '</form>', $start);
+            $body = $end === false ? substr($text, $start) : substr($text, $start, $end - $start);
+            if (preg_match('/@csrf|csrf_field\(\)|csrf_token\(\)|name="_token"/', $tag.$body) !== 1) {
+                $line = substr_count($text, "\n", 0, $offset);
+                $out[] = $this->finding(Severity::Medium, 'A POST form with no @csrf.', 'Add @csrf as the form\'s first line.', $file, $line + 1, $raw[$line] ?? $tag);
             }
         }
 

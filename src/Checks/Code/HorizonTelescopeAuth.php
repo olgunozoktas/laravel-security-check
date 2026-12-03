@@ -28,8 +28,8 @@ final class HorizonTelescopeAuth extends BaseFileCheck
         $out = [];
 
         $patterns = [
-            '/(?:Horizon|Telescope)::auth\s*\(\s*(?:fn\s*\([^)]*\)\s*=>\s*true\b|function\s*\([^)]*\)[^{]*\{\s*return\s+true\s*;\s*\})/is' => 'Dashboard ::auth() callback unconditionally returns true',
-            '/Gate::define\s*\(\s*[\'"](viewHorizon|viewTelescope|viewPulse)[\'"]\s*,\s*(?:fn\s*\([^)]*\)\s*=>\s*true\b|function\s*\([^)]*\)[^{]*\{\s*return\s+true\s*;\s*\})/is' => 'Dashboard Gate::define() unconditionally returns true',
+            '/(?:Horizon|Telescope)::auth\s*\(\s*(?:fn\s*\([^)]*\)(?:\s*:\s*\??[\w\\\\]+)?\s*=>\s*true\b|function\s*\([^)]*\)[^{]*\{\s*return\s+true\s*;\s*\})/is' => 'Dashboard ::auth() callback unconditionally returns true',
+            '/Gate::define\s*\(\s*[\'"](viewHorizon|viewTelescope|viewPulse)[\'"]\s*,\s*(?:fn\s*\([^)]*\)(?:\s*:\s*\??[\w\\\\]+)?\s*=>\s*true\b|function\s*\([^)]*\)[^{]*\{\s*return\s+true\s*;\s*\})/is' => 'Dashboard Gate::define() unconditionally returns true',
         ];
 
         foreach ($patterns as $rx => $label) {

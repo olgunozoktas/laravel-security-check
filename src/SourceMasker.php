@@ -11,9 +11,15 @@ namespace Olgun\SecurityCheck;
  */
 final class SourceMasker
 {
-    private const REGEX_PREV_KEYWORDS = [
-        'return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete',
-        'new', 'yield', 'await', 'else', 'do', 'export', 'default',
+    /** The PHP tokens that scanPhp() handles; every other token is copied as it is. */
+    private const PHP_SPECIAL_TOKENS = [
+        T_COMMENT => true,
+        T_DOC_COMMENT => true,
+        T_START_HEREDOC => true,
+        T_END_HEREDOC => true,
+        T_ENCAPSED_AND_WHITESPACE => true,
+        T_CONSTANT_ENCAPSED_STRING => true,
+        T_VARIABLE => true,
     ];
 
     /** Replace PHP comments (`//`, `#`, `/* ... *\/`, PHPDoc) with spaces, preserving newlines. */
@@ -54,12 +60,12 @@ final class SourceMasker
 
             return (string) preg_replace_callback(
                 '/(<script\b[^>]*>)(.*?)(<\/script>)/is',
-                static fn (array $m): string => $m[1].self::lexJs($m[2])[0].$m[3],
+                static fn (array $m): string => $m[1].JsLexer::lex($m[2])[0].$m[3],
                 $source,
             );
         }
 
-        return self::lexJs($source)[0];
+        return JsLexer::lex($source)[0];
     }
 
     /**
@@ -79,56 +85,92 @@ final class SourceMasker
             return self::sfcCommentsByLine($source);
         }
 
-        return self::lexJs($source)[1];
+        return JsLexer::lex($source)[1];
     }
 
     private static function maskPhp(string $source, bool $stripStrings): string
     {
+        return self::scanPhp($source)[$stripStrings ? 1 : 0];
+    }
+
+    /**
+     * One tokenizer pass over a PHP source: [comments stripped, comments and plain strings stripped, 1-based lines of
+     * backtick shell expressions that contain a variable]. Callers that need more than one view pay for one pass.
+     *
+     * @return array{0: string, 1: string, 2: list<int>}
+     */
+    public static function scanPhp(string $source): array
+    {
         if (! str_contains($source, '<?')) {
-            return $source;
+            return [$source, $source, []];
         }
-        $tokens = @token_get_all($source);
-        $out = '';
+        // The two views copy runs of the source and splice only where a token changes: a comment in both, a plain
+        // string interior or a nowdoc body in the code view. $pos is the byte offset of the current token.
+        $comments = '';
+        $code = '';
+        $commentsCut = 0;
+        $codeCut = 0;
+        $pos = 0;
         $inNowdoc = false;
+        $backtickLines = [];
+        $inBacktick = false;
+        $backtickStart = 0;
+        $backtickVar = false;
+        $lastToken = null;
 
-        foreach ($tokens as $token) {
+        foreach (@token_get_all($source) as $token) {
             if (! is_array($token)) {
-                $out .= $token;
+                if ($token === '`') {
+                    if (! $inBacktick) {
+                        $inBacktick = true;
+                        $backtickStart = $lastToken === null ? 1 : $lastToken[2] + substr_count($lastToken[1], "\n");
+                        $backtickVar = false;
+                    } else {
+                        if ($backtickVar) {
+                            $backtickLines[$backtickStart] = $backtickStart;
+                        }
+                        $inBacktick = false;
+                    }
+                }
+                $pos += strlen($token);
 
                 continue;
             }
-            [$id, $text] = $token;
-            if ($id === T_COMMENT || $id === T_DOC_COMMENT) {
-                $out .= self::blank($text);
+            $lastToken = $token;
+            $id = $token[0];
+            if (isset(self::PHP_SPECIAL_TOKENS[$id])) {
+                $text = $token[1];
+                if ($id === T_COMMENT || $id === T_DOC_COMMENT) {
+                    $blank = self::blank($text);
+                    $comments .= substr($source, $commentsCut, $pos - $commentsCut).$blank;
+                    $commentsCut = $pos + strlen($text);
+                    $code .= substr($source, $codeCut, $pos - $codeCut).$blank;
+                    $codeCut = $commentsCut;
+                } elseif ($id === T_START_HEREDOC) {
+                    $inNowdoc = str_contains($text, "'");
+                } elseif ($id === T_END_HEREDOC) {
+                    $inNowdoc = false;
+                } elseif ($id === T_ENCAPSED_AND_WHITESPACE) {
+                    if ($inNowdoc) {
+                        $code .= substr($source, $codeCut, $pos - $codeCut).self::blank($text);
+                        $codeCut = $pos + strlen($text);
+                    }
+                } elseif ($id === T_CONSTANT_ENCAPSED_STRING) {
+                    $code .= substr($source, $codeCut, $pos - $codeCut).self::blankStringInterior($text);
+                    $codeCut = $pos + strlen($text);
+                } elseif ($inBacktick) {
+                    $backtickVar = true;
+                }
+                $pos += strlen($text);
 
                 continue;
             }
-            if ($stripStrings && $id === T_START_HEREDOC) {
-                $inNowdoc = str_contains($text, "'");
-                $out .= $text;
-
-                continue;
-            }
-            if ($stripStrings && $id === T_END_HEREDOC) {
-                $inNowdoc = false;
-                $out .= $text;
-
-                continue;
-            }
-            if ($stripStrings && $inNowdoc && $id === T_ENCAPSED_AND_WHITESPACE) {
-                $out .= self::blank($text);
-
-                continue;
-            }
-            if ($stripStrings && $id === T_CONSTANT_ENCAPSED_STRING) {
-                $out .= self::blankStringInterior($text);
-
-                continue;
-            }
-            $out .= $text;
+            $pos += strlen($token[1]);
         }
+        $comments .= substr($source, $commentsCut);
+        $code .= substr($source, $codeCut);
 
-        return $out;
+        return [$comments, $code, array_values($backtickLines)];
     }
 
     /** @return array<int, string> */
@@ -174,7 +216,7 @@ final class SourceMasker
         if (preg_match_all('/<script\b[^>]*>(.*?)<\/script>/is', $source, $scripts, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) > 0) {
             foreach ($scripts as $s) {
                 $baseLine = substr_count($source, "\n", 0, (int) $s[1][1]);
-                foreach (self::lexJs($s[1][0])[1] as $relLine => $comment) {
+                foreach (JsLexer::lex($s[1][0])[1] as $relLine => $comment) {
                     $ln = $baseLine + $relLine;
                     $map[$ln] = ($map[$ln] ?? '').' '.$comment;
                 }
@@ -204,7 +246,7 @@ final class SourceMasker
         if (preg_match_all('/<script\b[^>]*>(.*?)<\/script>/is', $source, $scripts, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) > 0) {
             foreach ($scripts as $s) {
                 $baseLine = substr_count($source, "\n", 0, (int) $s[1][1]);
-                foreach (self::lexJs($s[1][0])[1] as $relLine => $comment) {
+                foreach (JsLexer::lex($s[1][0])[1] as $relLine => $comment) {
                     $ln = $baseLine + $relLine;
                     $map[$ln] = ($map[$ln] ?? '').' '.$comment;
                 }
@@ -212,251 +254,6 @@ final class SourceMasker
         }
 
         return $map;
-    }
-
-    /**
-     * Single-pass JS/TS/JSX/TSX comment stripper & extractor.
-     *
-     * @return array{0: string, 1: array<int, string>}
-     */
-    private static function lexJs(string $source): array
-    {
-        $len = strlen($source);
-        $out = '';
-        $comments = [];
-        $line = 1;
-        $i = 0;
-        $prevChar = '';
-        $prevWord = '';
-        $templateExprDepth = [];
-
-        while ($i < $len) {
-            $ch = $source[$i];
-            $next = $i + 1 < $len ? $source[$i + 1] : '';
-
-            // Single-line comment // ... (skip protocol slashes like http:// in JSX text)
-            if ($ch === '/' && $next === '/' && ($i === 0 || $source[$i - 1] !== ':')) {
-                $start = $i;
-                while ($i < $len && $source[$i] !== "\n") {
-                    $i++;
-                }
-                $comment = substr($source, $start, $i - $start);
-                $comments[$line] = ($comments[$line] ?? '').' '.$comment;
-                $out .= str_repeat(' ', strlen($comment));
-
-                continue;
-            }
-
-            // Block comment /* ... */
-            if ($ch === '/' && $next === '*') {
-                $start = $i;
-                $startLine = $line;
-                $i += 2;
-                while ($i < $len) {
-                    if ($source[$i] === "\n") {
-                        $line++;
-                    }
-                    if ($source[$i] === '*' && $i + 1 < $len && $source[$i + 1] === '/') {
-                        $i += 2;
-                        break;
-                    }
-                    $i++;
-                }
-                $comment = substr($source, $start, $i - $start);
-                foreach (explode("\n", $comment) as $offset => $part) {
-                    $ln = $startLine + $offset;
-                    $comments[$ln] = ($comments[$ln] ?? '').' '.$part;
-                }
-                $out .= self::blank($comment);
-
-                continue;
-            }
-
-            // Single or double quoted string
-            if ($ch === "'" || $ch === '"') {
-                $quote = $ch;
-                $start = $i;
-                $i++;
-                while ($i < $len) {
-                    $c = $source[$i];
-                    if ($c === "\n") {
-                        $line++;
-                    }
-                    if ($c === '\\' && $i + 1 < $len) {
-                        if ($source[$i + 1] === "\n") {
-                            $line++;
-                        }
-                        $i += 2;
-
-                        continue;
-                    }
-                    $i++;
-                    if ($c === $quote) {
-                        break;
-                    }
-                }
-                $out .= substr($source, $start, $i - $start);
-                $prevChar = $quote;
-                $prevWord = '';
-
-                continue;
-            }
-
-            // Template literal `...` (with nested ${...} expressions)
-            if ($ch === '`') {
-                $out .= '`';
-                $i++;
-                while ($i < $len) {
-                    $c = $source[$i];
-                    if ($c === "\n") {
-                        $line++;
-                    }
-                    if ($c === '\\' && $i + 1 < $len) {
-                        if ($source[$i + 1] === "\n") {
-                            $line++;
-                        }
-                        $out .= $c.$source[$i + 1];
-                        $i += 2;
-
-                        continue;
-                    }
-                    if ($c === '$' && $i + 1 < $len && $source[$i + 1] === '{') {
-                        $out .= '${';
-                        $i += 2;
-                        $templateExprDepth[] = 0;
-                        $prevChar = '{';
-                        $prevWord = '';
-                        break;
-                    }
-                    $out .= $c;
-                    $i++;
-                    if ($c === '`') {
-                        $prevChar = '`';
-                        $prevWord = '';
-                        break;
-                    }
-                }
-
-                continue;
-            }
-
-            // Closing brace that returns into an active template literal
-            if ($ch === '}' && $templateExprDepth !== []) {
-                $top = count($templateExprDepth) - 1;
-                if ($templateExprDepth[$top] === 0) {
-                    array_pop($templateExprDepth);
-                    $out .= '}';
-                    $i++;
-                    while ($i < $len) {
-                        $c = $source[$i];
-                        if ($c === "\n") {
-                            $line++;
-                        }
-                        if ($c === '\\' && $i + 1 < $len) {
-                            if ($source[$i + 1] === "\n") {
-                                $line++;
-                            }
-                            $out .= $c.$source[$i + 1];
-                            $i += 2;
-
-                            continue;
-                        }
-                        if ($c === '$' && $i + 1 < $len && $source[$i + 1] === '{') {
-                            $out .= '${';
-                            $i += 2;
-                            $templateExprDepth[] = 0;
-                            $prevChar = '{';
-                            $prevWord = '';
-                            break;
-                        }
-                        $out .= $c;
-                        $i++;
-                        if ($c === '`') {
-                            $prevChar = '`';
-                            $prevWord = '';
-                            break;
-                        }
-                    }
-
-                    continue;
-                }
-                $templateExprDepth[$top]--;
-            } elseif ($ch === '{' && $templateExprDepth !== []) {
-                $templateExprDepth[count($templateExprDepth) - 1]++;
-            }
-
-            // Regex literal /.../flags when `/` is in expression-start position
-            if ($ch === '/' && $next !== '/' && $next !== '*' && self::canStartRegex($prevChar, $prevWord)) {
-                $start = $i;
-                $i++;
-                $inClass = false;
-                $closed = false;
-                while ($i < $len) {
-                    $c = $source[$i];
-                    if ($c === "\n") {
-                        break;
-                    }
-                    if ($c === '\\' && $i + 1 < $len && $source[$i + 1] !== "\n") {
-                        $i += 2;
-
-                        continue;
-                    }
-                    if ($c === '[') {
-                        $inClass = true;
-                    } elseif ($c === ']') {
-                        $inClass = false;
-                    } elseif ($c === '/' && ! $inClass) {
-                        $i++;
-                        $closed = true;
-                        break;
-                    }
-                    $i++;
-                }
-                if ($closed) {
-                    $out .= substr($source, $start, $i - $start);
-                    $prevChar = '/';
-                    $prevWord = '';
-
-                    continue;
-                }
-                // Not a regex (e.g., JSX closing tag `</div>`): backtrack and emit `/` normally.
-                $i = $start;
-            }
-
-            // Track identifier word for regex-start heuristic
-            if (ctype_alpha($ch) || $ch === '_' || $ch === '$') {
-                $start = $i;
-                while ($i < $len && (ctype_alnum($source[$i]) || $source[$i] === '_' || $source[$i] === '$')) {
-                    $i++;
-                }
-                $word = substr($source, $start, $i - $start);
-                $out .= $word;
-                $prevWord = $word;
-                $prevChar = $word[strlen($word) - 1];
-
-                continue;
-            }
-
-            if ($ch === "\n") {
-                $line++;
-            } elseif (! ctype_space($ch)) {
-                $prevChar = $ch;
-                $prevWord = '';
-            }
-            $out .= $ch;
-            $i++;
-        }
-
-        return [$out, $comments];
-    }
-
-    private static function canStartRegex(string $prevChar, string $prevWord): bool
-    {
-        if ($prevWord !== '') {
-            return in_array($prevWord, self::REGEX_PREV_KEYWORDS, true);
-        }
-
-        return $prevChar === '' || str_contains('([,{,;=,:?!&|^~+-*%<>', $prevChar);
     }
 
     private static function blank(string $text): string

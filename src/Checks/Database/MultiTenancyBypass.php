@@ -25,7 +25,7 @@ final class MultiTenancyBypass extends DatabaseCheck implements FileCheck
         if ($context->files->exists('config/tenancy.php') || $context->files->exists('config/multitenancy.php')) {
             return true;
         }
-        foreach ($context->files->list(['app'], ['.php']) as $file) {
+        foreach ($context->files->listAll(['app'], ['.php']) as $file) {
             if (preg_match('/(?:BelongsToTenant|TenantScope|TenantMiddleware)\.php$/i', $file) === 1) {
                 return true;
             }

@@ -33,6 +33,10 @@ final class PublicFiles extends BaseCheck
                 $out[] = $this->finding($severity, "public/$name can be downloaded by anyone.", "Move public/$name out of public/ (or delete it), and check the web server's logs for downloads of it.", "public/$name");
             }
         }
+        // `npm run dev` writes public/hot; while it exists, @vite loads every script from the dev server URL in it.
+        if ($context->production() && is_file("$public/hot")) {
+            $out[] = $this->finding(Severity::Medium, 'public/hot exists in production: @vite loads the scripts of every page from the Vite dev server URL in that file, not from the built assets.', 'Delete public/hot on the server, run npm run build, and keep public/hot out of the deploy (it is in the default .gitignore).', 'public/hot');
+        }
         foreach ((array) @scandir($public) as $name) {
             if (! is_string($name) || in_array($name, self::NAMES, true)) {
                 continue;

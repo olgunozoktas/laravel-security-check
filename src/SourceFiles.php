@@ -4,25 +4,12 @@ declare(strict_types=1);
 
 namespace Olgun\SecurityCheck;
 
-use FilesystemIterator;
-use RecursiveCallbackFilterIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
-
 /**
  * The app's own source files, read lazily with a bounded memory cache and single-file hot caches for lines and
  * intra-method taint maps. Optionally restricts listing to an explicit `$onlyFiles` set (`--diff` / `--staged`).
  */
 final class SourceFiles
 {
-    private const SKIP_DIRS = [
-        'vendor', 'node_modules', 'storage', '.git', 'dist', 'build',
-        '.next', '.nuxt', '.output', 'coverage', '.phpunit.cache',
-    ];
-
-    private const SKIP_PREFIXES = ['bootstrap/cache/', 'public/build/'];
-
     private const SKIP_SUFFIXES = ['.min.js', '.min.mjs', '.min.cjs', '.min.css', '.d.ts', '.map'];
 
     /** A file over this size is data, not code: it is skipped and counted. */
@@ -91,11 +78,21 @@ final class SourceFiles
     /** @var array<string, true> */
     private array $large = [];
 
+    /** @var array<string, list<int>> */
+    private array $backtickLines = [];
+
+    /** @var array<string, bool> */
+    private array $minified = [];
+
+    private readonly SourceTree $tree;
+
     /** @param list<string>|null $onlyFiles when non-null, restricts list() to these relative paths (`--diff`/`--staged`) */
     public function __construct(
         private readonly string $base,
         private readonly ?array $onlyFiles = null,
-    ) {}
+    ) {
+        $this->tree = new SourceTree($base);
+    }
 
     /**
      * Relative paths of the files under `$dirs` whose names end with one of `$suffixes`.
@@ -116,38 +113,9 @@ final class SourceFiles
         }
 
         $out = [];
-        $baseLen = strlen($this->base);
-
         foreach ($dirs as $dir) {
-            $root = $dir === '' ? $this->base : $this->base.'/'.$dir;
-            if (! is_dir($root)) {
-                continue;
-            }
-            $filter = new RecursiveCallbackFilterIterator(
-                new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-                function (SplFileInfo $entry) use ($baseLen): bool {
-                    if (! $entry->isDir()) {
-                        return true;
-                    }
-                    if (in_array($entry->getFilename(), self::SKIP_DIRS, true)) {
-                        return false;
-                    }
-                    $rel = ltrim(substr($entry->getPathname(), $baseLen), '/').'/';
-                    foreach (self::SKIP_PREFIXES as $prefix) {
-                        if (str_starts_with($rel, $prefix)) {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                },
-            );
-            foreach (new RecursiveIteratorIterator($filter) as $file) {
-                if (! $file instanceof SplFileInfo || ! $file->isFile()) {
-                    continue;
-                }
-                $relative = ltrim(substr($file->getPathname(), $baseLen), '/');
-                if ($file->getSize() > self::MAX_BYTES) {
+            foreach ($this->tree->files($dir) as [$relative, $size]) {
+                if ($size > self::MAX_BYTES) {
                     $this->large[$relative] = true;
 
                     continue;
@@ -158,7 +126,7 @@ final class SourceFiles
                 if (! $this->hasAnySuffix($relative, $suffixes)) {
                     continue;
                 }
-                if ($skipMinified && $this->looksMinified($relative, $file->getSize())) {
+                if ($skipMinified && $this->looksMinified($relative, $size)) {
                     continue;
                 }
                 $out[] = $relative;
@@ -167,6 +135,29 @@ final class SourceFiles
         sort($out);
 
         return $this->lists[$key] = array_values(array_unique($out));
+    }
+
+    /**
+     * Like list(), but never restricted by `--diff`/`--staged`: for a check that must read the unchanged files that a
+     * changed file depends on (a controller that uses a changed form request).
+     *
+     * @param  list<string>  $dirs
+     * @param  list<string>  $suffixes
+     * @return list<string>
+     */
+    public function listAll(array $dirs, array $suffixes): array
+    {
+        $out = [];
+        foreach ($dirs as $dir) {
+            foreach ($this->tree->files($dir) as [$relative, $size]) {
+                if ($size <= self::MAX_BYTES && $this->hasAnySuffix($relative, $suffixes)) {
+                    $out[] = $relative;
+                }
+            }
+        }
+        sort($out);
+
+        return array_values(array_unique($out));
     }
 
     public function text(string $relative): string
@@ -212,10 +203,14 @@ final class SourceFiles
         if (isset($this->phpTexts[$relative])) {
             return $this->phpTexts[$relative];
         }
-        $masked = SourceMasker::stripPhpComments($this->text($relative));
-        $this->remember($this->phpTexts, $relative, $masked);
+        $text = $this->text($relative);
+        if (! str_contains($text, '//') && ! str_contains($text, '/*') && ! str_contains($text, '#')) {
+            $this->remember($this->phpTexts, $relative, $text);
 
-        return $masked;
+            return $text;
+        }
+
+        return $this->scanPhp($relative)[0];
     }
 
     /** @return list<string> */
@@ -250,10 +245,44 @@ final class SourceFiles
         if (isset($this->phpCodeTexts[$relative])) {
             return $this->phpCodeTexts[$relative];
         }
-        $masked = SourceMasker::stripPhpCommentsAndStrings($this->text($relative));
-        $this->remember($this->phpCodeTexts, $relative, $masked);
 
-        return $masked;
+        return $this->scanPhp($relative)[1];
+    }
+
+    /**
+     * 1-based lines where a real PHP backtick shell expression holds a variable (`$out = `ls $dir`;`).
+     *
+     * @return list<int>
+     */
+    public function phpBacktickLines(string $relative): array
+    {
+        if (isset($this->backtickLines[$relative])) {
+            return $this->backtickLines[$relative];
+        }
+        if (! str_contains($this->text($relative), '`')) {
+            return $this->backtickLines[$relative] = [];
+        }
+
+        return $this->scanPhp($relative)[2];
+    }
+
+    /**
+     * One tokenizer pass fills all three PHP views of a file: a check that needs one view pays for the others too.
+     *
+     * @return array{0: string, 1: string, 2: list<int>}
+     */
+    private function scanPhp(string $relative): array
+    {
+        $views = SourceMasker::scanPhp($this->text($relative));
+        if (! isset($this->phpTexts[$relative])) {
+            $this->remember($this->phpTexts, $relative, $views[0]);
+        }
+        if (! isset($this->phpCodeTexts[$relative])) {
+            $this->remember($this->phpCodeTexts, $relative, $views[1]);
+        }
+        $this->backtickLines[$relative] = $views[2];
+
+        return $views;
     }
 
     /** @return list<string> */
@@ -493,13 +522,13 @@ final class SourceFiles
 
     private function isSkippedPath(string $relative): bool
     {
-        foreach (self::SKIP_PREFIXES as $prefix) {
+        foreach (SourceTree::SKIP_PREFIXES as $prefix) {
             if (str_starts_with($relative, $prefix)) {
                 return true;
             }
         }
         foreach (explode('/', $relative) as $segment) {
-            if (in_array($segment, self::SKIP_DIRS, true)) {
+            if (in_array($segment, SourceTree::SKIP_DIRS, true)) {
                 return true;
             }
         }
@@ -548,6 +577,11 @@ final class SourceFiles
     }
 
     private function looksMinified(string $relative, int $size): bool
+    {
+        return $this->minified[$relative] ??= $this->sampleLooksMinified($relative, $size);
+    }
+
+    private function sampleLooksMinified(string $relative, int $size): bool
     {
         if ($size < 4096) {
             return false;

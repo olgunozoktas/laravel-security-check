@@ -14,7 +14,7 @@ php artisan security:check --strict
 
 `--strict` makes three changes:
 
-### A. Elevates 16 defense-in-depth checks from `low` to `medium`
+### A. Elevates 17 defense-in-depth checks from `low` to `medium`
 
 With the default `--fail-on=medium`, these defense-in-depth findings fail CI when `--strict` is active:
 
@@ -30,6 +30,7 @@ With the default `--fail-on=medium`, these defense-in-depth findings fail CI whe
 - `sensitive-columns-exposure`
 - `sensitive-endpoint-throttle`
 - `subresource-integrity`
+- `trusted-hosts`
 - `trusted-proxies`
 - `unsafe-target-blank`
 - `unvalidated-uploads`
@@ -81,7 +82,7 @@ php artisan security:check --strict --offline --baseline=security-baseline.json
 - Each entry hashes `check|file|normalized_snippet` with SHA-256.
 - **Line numbers are excluded**, so inserting or deleting lines above an existing finding does not break the baseline.
 - Identical findings repeated on multiple lines of the same file are tracked by `count`.
-- When you fix a baselined finding, the report surfaces `stale_baseline` (in text, JSON, and Markdown outputs) so you can regenerate and shrink the baseline over time.
+- When you fix a baselined finding, the report surfaces `stale_baseline` (in text, JSON, and Markdown outputs) so you can regenerate and shrink the baseline over time. A `--diff` / `--staged` scan counts only the entries of the files that it read, so use a full scan to find every stale entry.
 
 ---
 

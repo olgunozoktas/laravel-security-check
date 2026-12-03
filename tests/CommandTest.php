@@ -156,7 +156,7 @@ it('finds every check file on disk, and documents every one in README.md', funct
     $found = array_map(static fn ($c): string => $c::class, $checks);
     sort($onDisk);
     sort($found);
-    expect($found)->toBe($onDisk)->and(count($found))->toBe(100);
+    expect($found)->toBe($onDisk)->and(count($found))->toBe(104);
 
     // Every discovered check has CWE and OWASP Top 10 metadata in SecurityStandards.
     foreach ($checks as $check) {

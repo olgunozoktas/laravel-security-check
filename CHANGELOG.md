@@ -4,6 +4,45 @@ All notable changes to `olgunozoktas/laravel-security-check` are documented in t
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **4 new security checks (100 -> 104 checks total)**:
+  - `weak-password-rules` (code, CWE-521): a new-password rule that accepts fewer than 8 characters (`min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, a Livewire `#[Validate]` on `$password`).
+  - `unsafe-markdown` (code, CWE-79): `Str::markdown()`, `Str::inlineMarkdown()`, `str($x)->markdown()` or a CommonMark converter without `'html_input' => 'strip'` and `'allow_unsafe_links' => false`. High when the text comes from the request.
+  - `regex-injection` (code, CWE-1333): a `preg_*()` or `Str::match()` pattern that holds request data without `preg_quote()`.
+  - `trusted-hosts` (config, CWE-640, Low; Medium in `--strict`): password reset routes without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`.
+- `public-files` reports `public/hot` in production (Medium): `@vite` then loads every script from the Vite dev server.
+
+### Improved
+- **About 2.6x faster cold scans, with the same findings** (a 3,097-file app: 3.6 s to 1.4 s, median of 3 runs):
+  - One `token_get_all()` pass per PHP file gives the comment-stripped view, the comment-and-string-stripped view and the backtick shell lines (`SourceMasker::scanPhp()`). It copies runs of the source and splices only at comments and strings.
+  - `SourceTree` walks each root folder once per run; `app/Providers` after `app` comes from the `app` walk.
+  - `Runner` turns the PCRE JIT on for the scan when the PHP build supports it and the ini turns it off, and puts the old value back after the scan.
+  - The JS lexer (now `JsLexer`) copies runs without a special character in one step.
+  - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
+
+### Fixed
+- **`--diff` / `--staged` scans gave false findings in checks that look for a protection anywhere in the app.** These checks read only the changed files, so a protection in an unchanged file did not count. A pull request that changed `routes/` got "POST /login has no rate limit" when the limiter was in an unchanged `LoginRequest`. The checks now read the whole app for the protection: `login-throttle`, `security-headers` (its CSP findings stay on the changed files), `eloquent-strict-mode`, `livewire-update-throttle`, the persistent middleware list of `middleware-not-repeated`, and the detection of tenancy (`multi-tenancy-bypass`) and of a Filament panel (`filament-admin-access`). Full scans give the same findings as before (5 Laravel applications).
+- A `--diff` / `--staged` scan with a baseline counted each entry in a file that it did not read as stale. Now only an entry in a scanned file can be stale.
+- A `--diff` / `--staged` scan with 0 changed files now says on stderr that nothing was scanned, so the empty report does not look like a pass. The exit code stays 0, and JSON and SARIF output stay valid.
+- `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
+- **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 2 real findings more):
+  - `unsafe-deserialization` accepts an explicit `allowed_classes` list, reads options on the next lines, and reads only the call's own statement.
+  - `path-traversal` ignores an upload's temporary path (`$request->file('f')->getRealPath()`); its client file name (`getClientOriginalName()`, also after `?->` or `[0]`) stays a source.
+  - Taint: a URL that only the app's router builds (`$url = route('x', $input);`) is not tainted; `route('x').$input` stays tainted.
+  - `unescaped-blade` skips plain-text mail views in a mail folder and output that no user controls.
+  - `blade-in-alpine-expression` no longer skips `{{ $user->name }}` (the `->` hid it), and accepts numbers, class constants and ternaries of string literals.
+  - `session-fixation` checks a login form request against the controller or action that type-hints it, and accepts `flush()` + `regenerate()` on logout.
+  - `sensitive-columns-exposure` reports `role`/`permission`/`admin` in `$fillable` only on account and membership models.
+  - `weak-cryptography` and `js-weak-random` match secret names by whole word parts (`SecretName`): `$shipping` is no longer a "pin", `$footprint` no longer an "otp".
+  - `app-key` wants the key length of `app.cipher` (16 bytes for AES-128, 32 for AES-256); its `--explain` text says so too.
+  - `forms-without-csrf` reads a `<form>` tag over several lines and the whole form, not 30 lines.
+  - `broadcast-channels`, `horizon-telescope-auth` and `weak-authorization` read an arrow function with a return type (`fn (User $u): bool => true`).
+  - `debug-leftovers` skips a method definition named `dump()` or `dd()`.
+  - `login-throttle` counts a `RateLimiter` call only in login code.
+  - `unscoped-cache-key` reads `Cache::flexible()`, `Cache::store(...)->remember()`, `Cache::tags(...)->remember()`, and `$request->user()` alone (a word boundary before `$` never matched).
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

@@ -35,7 +35,7 @@ final class WeakAuthorization extends BaseFileCheck
             if (preg_match('/(?:Auth::|auth\(\)->)(?:loginUsingId|onceUsingId)\s*\(\s*'.self::REQ.'/', $line) === 1) {
                 $out[] = $this->finding(Severity::High, 'loginUsingId()/onceUsingId() signs in an arbitrary user ID supplied by the request.', 'Never sign in a user directly from request input without verifying signed/authenticated credentials or admin authorization.', $file, $ln, $code);
             }
-            if (preg_match('/Gate::before\s*\(\s*(?:static\s+)?fn\s*\([^)]*\)\s*=>\s*true\b/', $line) === 1) {
+            if (preg_match('/Gate::before\s*\(\s*(?:static\s+)?fn\s*\([^)]*\)(?:\s*:\s*\??[\w\\\\]+)?\s*=>\s*true\b/', $line) === 1) {
                 $out[] = $this->finding(Severity::High, 'Gate::before() unconditionally returns true: every authorization check passes for every user.', 'Return true only for verified super-admins (return $user->isSuperAdmin() ? true : null;) and null otherwise.', $file, $ln, $code);
             }
             if (preg_match('/->withoutMiddleware\s*\([^;]*(?:VerifyCsrfToken|ValidateCsrfToken|Authenticate\b|[\'"]auth(?::[^\'"]+)?[\'"]|[\'"]csrf[\'"])/', $line) === 1) {

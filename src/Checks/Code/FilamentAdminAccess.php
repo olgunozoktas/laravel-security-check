@@ -17,7 +17,7 @@ final class FilamentAdminAccess extends BaseCheck
     {
         return in_array('filament/filament', $context->requiredPackages(), true)
             || $context->files->exists('vendor/filament/filament')
-            || $context->files->list(['app/Providers/Filament'], ['.php']) !== [];
+            || $context->files->listAll(['app/Providers/Filament'], ['.php']) !== [];
     }
 
     public function appliesToDiff(array $changedFiles): bool

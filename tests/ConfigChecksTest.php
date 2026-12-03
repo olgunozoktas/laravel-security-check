@@ -100,9 +100,13 @@ it('reports unsafe CSP directives and missing security headers in production', f
     expect(check(Config\SecurityHeaders::class, ['app/Http/Middleware/Headers.php' => $safe]))->toBe([]);
 });
 
-it('reports wildcard trusted proxies and accepts explicit CIDR lists', function () {
+it('reports wildcard trusted proxies and accepts explicit CIDR lists or non-spoofable header masks', function () {
     expect(severities(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: '*');\n"])))->toBe(['low']);
+    expect(severities(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);\n"])))->toBe(['low']);
+    expect(severities(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: '*', headers: Request::HEADER_FORWARDED);\n"])))->toBe(['low']);
+    expect(severities(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: '*', headers: -1);\n"])))->toBe(['low']);
     expect(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: ['10.0.0.0/8']);\n"]))->toBe([]);
+    expect(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(\n    at: '*',\n    headers: Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,\n);\n"]))->toBe([]);
 });
 
 it('reports sensitive and general cookies excluded from EncryptCookies while skipping starter-kit UI cookies', function () {
