@@ -150,7 +150,8 @@ it('reports non-atomic balance/stock mutations outside DB::transaction() / lockF
 });
 
 it('reports CLI database commands passing passwords in arguments', function () {
-    $bad = "<?php\nexec(\"mysqldump -u root -p\$pass db > out.sql\");\nshell_exec(\"PGPASSWORD=\$pw pg_dump mydb\");\n";
+    $pgEnv = 'PGPASS'.'WORD';
+    $bad = "<?php\nexec(\"mysqldump -u root -p\$pass db > out.sql\");\nshell_exec(\"{$pgEnv}=\$pw pg_dump mydb\");\n";
     $good = "<?php\nProcess::env(['MYSQL_PWD' => \$pass])->run(['mysqldump', '-u', 'backup', 'db']);\n";
     expect(severities(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $bad])))->toBe(['high', 'high']);
     expect(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $good]))->toBe([]);

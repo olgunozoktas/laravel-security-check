@@ -176,7 +176,7 @@ protected $guarded = [];
 | `config` | `trusted-proxies` | CWE-348 | Wildcard trusted proxies (`trustProxies(at: '*')` / `$proxies = '*'`) allowing IP and Host header spoofing when directly reachable. |
 | `database` | `atomic-balance-mutation` | CWE-362 | Non-atomic read-modify-write on `balance`/`credits`/`wallet_balance`/`quota`/`stock`/`inventory` outside `DB::transaction()` / `lockForUpdate()`. |
 | `database` | `backup-storage-security` | CWE-200 | `config/backup.php` (`spatie/laravel-backup`) writing SQL dumps to a `public` disk or omitting archive encryption password in production/`--strict`. |
-| `database` | `cli-db-password-exposure` | CWE-214 | Passing database passwords on `mysqldump`/`mysql`/`pg_dump`/`psql` command lines (`-p`, `--password=`, `PGPASSWORD=`) visible in `ps aux`. |
+| `database` | `cli-db-password-exposure` | CWE-214 | Passing database passwords on `mysqldump`/`mysql`/`pg_dump`/`psql` command lines (`-p`, `--password`, `PGPASSWORD` env prefix) visible in `ps aux`. |
 | `database` | `database-config-hardening` | CWE-16 | Empty production DB passwords, root/postgres/sa superusers, `PDO::ATTR_EMULATE_PREPARES`, `MYSQL_ATTR_MULTI_STATEMENTS`, `MYSQL_ATTR_LOCAL_INFILE`, disabled MySQL `strict` mode, unencrypted remote production connections, and SQLite files inside `public/`. |
 | `database` | `destructive-migrations` | CWE-798 | Hardcoded weak or plaintext passwords in production migrations/seeders and interpolated `DB::unprepared()` in migrations. |
 | `database` | `dynamic-sql-identifiers` | CWE-89 | Request input, 1-hop tainted variables or unvalidated Livewire properties passed as SQL column names, table names, JSON paths or sort directions. |

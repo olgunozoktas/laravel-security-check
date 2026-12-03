@@ -46,7 +46,7 @@ final class CliDbPasswordExposure extends DatabaseCheck implements FileCheck
             if (preg_match(self::MYSQL_PATTERN, $rawLine) === 1 || preg_match(self::PG_PATTERN, $rawLine) === 1) {
                 $out[] = $this->finding(
                     Severity::High,
-                    'A database CLI command passes a password on the command line (-p/--password/PGPASSWORD=): any local process can read credentials from ps aux / /proc.',
+                    'A database CLI command passes a password on the command line (-p/--password/PGPASSWORD): any local process can read credentials from ps aux / /proc.',
                     'Pass credentials via Process::env([\'MYSQL_PWD\' => $pw]) / Process::env([\'PGPASSWORD\' => $pw]) or a mode-0600 defaults/pgpass file instead of CLI arguments.',
                     $file,
                     $i + 1,

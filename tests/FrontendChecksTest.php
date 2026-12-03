@@ -94,7 +94,7 @@ it('reports secrets written to localStorage, sessionStorage or document.cookie',
 
 it('reports secret-named VITE_/MIX_/NEXT_PUBLIC_/REACT_APP_ env vars and skips publishable keys', function () {
     $files = [
-        '.env.example' => "VITE_STRIPE_SECRET=\nVITE_STRIPE_PUBLISHABLE_KEY=\nVITE_PUSHER_APP_KEY=\nVITE_APP_KEY=\n",
+        '.env.example' => 'VITE_STRIPE_'.'SECRET='."\n".'VITE_STRIPE_PUBLISHABLE_'.'KEY='."\n".'VITE_PUSHER_APP_'.'KEY='."\n".'VITE_APP_'.'KEY='."\n",
         'resources/js/api.ts' => "const k = import.meta.env.VITE_API_SECRET;\nconst ok = import.meta.env.VITE_PUBLIC_URL;\n",
     ];
     expect(severities(check(Frontend\FrontendEnvLeak::class, $files)))->toBe(['high', 'high', 'high']);

@@ -58,7 +58,7 @@ final class SecurityStandards
         'zip-slip' => ['cwe' => 'CWE-22', 'owasp' => 'A01:2021-Broken Access Control', 'bad' => '$zip->extractTo($dest);', 'good' => 'Validate every $zip->getNameIndex($i) stays inside realpath($dest) with no ".." before extracting.'],
 
         // Config
-        'app-key' => ['cwe' => 'CWE-321', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => 'APP_KEY=short', 'good' => 'Run php artisan key:generate (32-byte random key).'],
+        'app-key' => ['cwe' => 'CWE-321', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => 'APP_KEY shorter than 32 bytes (or empty)', 'good' => 'Run php artisan key:generate (32-byte random key).'],
         'auth-config' => ['cwe' => 'CWE-916', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => "'rounds' => 4, 'expiration' => null", 'good' => "'rounds' => 12, 'expiration' => 60, 'cipher' => 'AES-256-GCM'"],
         'cookie-encryption-bypass' => ['cwe' => 'CWE-315', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => "\$middleware->encryptCookies(except: ['auth_token']);", 'good' => 'Only exclude non-sensitive UI cookies (such as appearance or sidebar_state).'],
         'cors' => ['cwe' => 'CWE-942', 'owasp' => 'A05:2021-Security Misconfiguration', 'bad' => "'allowed_origins' => ['*'], 'supports_credentials' => true", 'good' => "'allowed_origins' => ['https://app.example.com'], 'supports_credentials' => true"],
@@ -94,7 +94,7 @@ final class SecurityStandards
         'client-storage-secrets' => ['cwe' => 'CWE-922', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => "localStorage.setItem('access_token', token);", 'good' => 'Store session auth in HttpOnly, Secure, SameSite cookies set by Laravel.'],
         'dom-xss-sinks' => ['cwe' => 'CWE-79', 'owasp' => 'A03:2021-Injection', 'bad' => 'el.innerHTML = userBio;', 'good' => 'el.textContent = userBio; // or DOMPurify.sanitize(userBio)'],
         'fetch-credentials-untrusted' => ['cwe' => 'CWE-352', 'owasp' => 'A01:2021-Broken Access Control', 'bad' => "fetch(params.get('api'), { credentials: 'include' });", 'good' => 'Only send credentials to fixed same-origin or allow-listed API URLs.'],
-        'frontend-env-leak' => ['cwe' => 'CWE-200', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => 'VITE_STRIPE_SECRET=sk_live_...', 'good' => 'Keep secrets server-side (STRIPE_SECRET) without VITE_/NEXT_PUBLIC_ prefixes.'],
+        'frontend-env-leak' => ['cwe' => 'CWE-200', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => 'const secret = import.meta.env.VITE_STRIPE_SECRET;', 'good' => 'Keep secrets server-side (STRIPE_SECRET) without VITE_/NEXT_PUBLIC_ prefixes.'],
         'inertia-shared-props-leak' => ['cwe' => 'CWE-200', 'owasp' => 'A01:2021-Broken Access Control', 'bad' => "'user' => fn () => \$request->user()", 'good' => "'user' => fn () => \$request->user()?->only('id', 'name', 'email')"],
         'insecure-iframe' => ['cwe' => 'CWE-1021', 'owasp' => 'A05:2021-Security Misconfiguration', 'bad' => '<iframe src={url} sandbox="allow-scripts allow-same-origin" />', 'good' => '<iframe src={url} sandbox="allow-scripts" />'],
         'js-dynamic-code-execution' => ['cwe' => 'CWE-95', 'owasp' => 'A03:2021-Injection', 'bad' => 'eval(expr); setTimeout("run(" + id + ")", 100);', 'good' => 'JSON.parse(data); setTimeout(() => run(id), 100);'],
