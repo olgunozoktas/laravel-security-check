@@ -21,10 +21,22 @@ final class Cors extends BaseCheck
     public function run(Context $context): array
     {
         $origins = (array) $context->config('cors.allowed_origins', []);
-        if (! in_array('*', $origins, true)) {
+        $patterns = (array) $context->config('cors.allowed_origins_patterns', []);
+        $credentials = (bool) $context->config('cors.supports_credentials');
+
+        $wildcardOrigin = in_array('*', $origins, true);
+        $wildcardPattern = false;
+        foreach ($patterns as $p) {
+            if (is_string($p) && preg_match('/^\^?\.\*\$?$|^\/?\^?\.\*\$?\/[a-z]*$/', trim($p)) === 1) {
+                $wildcardPattern = true;
+                break;
+            }
+        }
+
+        if (! $wildcardOrigin && ! $wildcardPattern) {
             return [];
         }
-        if ($context->config('cors.supports_credentials')) {
+        if ($credentials) {
             return [$this->finding(Severity::High, 'CORS allows every origin (*) with credentials: any site can read the answers of a logged-in user.', 'Name the allowed origins in config/cors.php (allowed_origins), or set supports_credentials to false.', 'config/cors.php')];
         }
 

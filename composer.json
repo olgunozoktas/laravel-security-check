@@ -1,11 +1,19 @@
 {
     "name": "olgunozoktas/laravel-security-check",
-    "description": "Security checks for Laravel and Livewire apps without AI: `php artisan security:check` reads the config, the routes and the source, one file for each check, and a finding at or above --fail-on exits non-zero for CI and pull requests.",
+    "description": "Zero-AI static and runtime security checks for Laravel, PHP, Database, Livewire, Alpine, Inertia, JS/TS, React, Vue and Svelte apps: `php artisan security:check` supports text, JSON, SARIF 2.1.0 and GitHub Actions outputs.",
     "keywords": [
         "laravel",
+        "php",
+        "database",
         "livewire",
+        "alpine",
+        "inertia",
+        "react",
+        "vue",
+        "javascript",
         "security",
         "static-analysis",
+        "sarif",
         "audit"
     ],
     "type": "library",

@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Olgun\SecurityCheck\Checks\Alpine;
 
 /**
- * The attribute rules of the alpinejs-security skill's reviewer (bin/review-security.py), ported as they are: which
- * attributes Alpine compiles, which server interpolations it sees, and the filter that tells a Blade component's PHP
- * binding (`<x-button :label="$x">`) from an Alpine expression. The skill MEASURED that without that filter its URL rule
- * produced 14 findings on a 343-template application, and all 14 were Blade bindings.
+ * The attribute rules of the alpinejs-security skill's reviewer (`bin/review-security.py`), ported as they are: which
+ * attributes Alpine compiles, which server interpolations it sees, and the helpers that separate Blade component PHP
+ * props (`<x-button :action="[...]">`) from Alpine expressions.
  */
 final class AlpineSource
 {
@@ -37,5 +36,111 @@ final class AlpineSource
     public static function encoded(string $fragment): bool
     {
         return preg_match('/@js\s*\(|Js::from|json_encode|\|\s*json|@json\b/', $fragment) === 1;
+    }
+
+    /**
+     * True when the attribute at `$attrOffset` sits inside a Blade or Livewire component opening tag (`<x-...>` or
+     * `<livewire:...>`), where `:prop` is a PHP prop binding rather than an Alpine `x-bind`.
+     */
+    public static function isComponentTag(string $text, int $attrOffset): bool
+    {
+        $limit = max(0, $attrOffset - 2000);
+        $quote = null;
+        $paren = 0;
+
+        for ($pos = $attrOffset - 1; $pos >= $limit; $pos--) {
+            $ch = $text[$pos];
+            if ($quote !== null) {
+                if ($ch === $quote && ($pos === 0 || $text[$pos - 1] !== '\\')) {
+                    $quote = null;
+                }
+
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+
+                continue;
+            }
+            if ($ch === ')') {
+                $paren++;
+
+                continue;
+            }
+            if ($ch === '(' && $paren > 0) {
+                $paren--;
+
+                continue;
+            }
+            if ($paren > 0) {
+                continue;
+            }
+            if ($ch === '>') {
+                $prev = $pos > 0 ? $text[$pos - 1] : '';
+                if ($prev !== '-' && $prev !== '=') {
+                    return false;
+                }
+
+                continue;
+            }
+            if ($ch === '<') {
+                return preg_match('/^<(?:x-|livewire:)/i', substr($text, $pos, 16)) === 1;
+            }
+        }
+
+        return false;
+    }
+
+    /** True when `$expr` is a single call wrapped in one of the configured safe URL sanitizer functions. */
+    public static function wrappedInSafeFunction(string $expr, array $functions): bool
+    {
+        $expr = trim($expr);
+        if ($expr === '' || $functions === []) {
+            return false;
+        }
+        foreach ($functions as $fn) {
+            $fn = trim((string) $fn);
+            if ($fn === '') {
+                continue;
+            }
+            $prefixRx = '/^(?:(?:this|\$store\.[\w.]+)\.)?'.preg_quote($fn, '/').'\s*\(/';
+            if (preg_match($prefixRx, $expr, $m) !== 1 || ! str_ends_with($expr, ')')) {
+                continue;
+            }
+            // Confirm the opening `(` of the function matches the final `)` (no trailing `+ evil`).
+            $depth = 0;
+            $inQuote = null;
+            $len = strlen($expr);
+            $matchedAtEnd = false;
+            for ($i = strlen($m[0]) - 1; $i < $len; $i++) {
+                $c = $expr[$i];
+                if ($inQuote !== null) {
+                    if ($c === $inQuote && ($i === 0 || $expr[$i - 1] !== '\\')) {
+                        $inQuote = null;
+                    }
+
+                    continue;
+                }
+                if ($c === "'" || $c === '"' || $c === '`') {
+                    $inQuote = $c;
+
+                    continue;
+                }
+                if ($c === '(') {
+                    $depth++;
+                } elseif ($c === ')') {
+                    $depth--;
+                    if ($depth === 0) {
+                        $matchedAtEnd = ($i === $len - 1);
+                        break;
+                    }
+                }
+            }
+            if ($matchedAtEnd) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

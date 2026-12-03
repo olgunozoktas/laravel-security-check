@@ -13,4 +13,26 @@ return [
 
     // Blade output that is HTML on purpose: the text inside {!! !!}, as a regular expression.
     'safe_raw_output' => '/^(csrf_field\(\)|method_field\(.*\)|\$slot|\$attributes.*|\$__env->.*|\$component->.*)$/',
+
+    // Server-built Alpine expressions that are code on purpose: exact expression strings (or `expression => reason` pairs)
+    // or a regular expression string (same shape as `safe_raw_output`).
+    'safe_alpine_expressions' => [],
+
+    // Frontend URL sanitizer helper names allowed in Alpine `:href`/`:src`/`:action` bindings (e.g. ['safeUrl']).
+    'safe_url_functions' => [],
+
+    // Relative file path glob patterns (Str::is) whose findings are ignored.
+    'ignore_paths' => [],
+
+    // Check names or groups disabled by default for this project.
+    'disabled_checks' => [],
+
+    // Folders scanned for JS, TypeScript, React (JSX/TSX), Vue and Svelte components.
+    'frontend_paths' => [
+        'resources/js',
+        'resources/ts',
+        'resources/src',
+        'resources/components',
+        'resources/views',
+    ],
 ];

@@ -17,10 +17,10 @@ final class UrlWritableIdentifier extends LivewireCheck
     {
         $out = [];
         foreach (Components::files($context) as $file) {
-            foreach (Components::publicProperties($context->files->lines($file)) as [$line, , $name, $code, $above]) {
+            foreach (Components::publicProperties(Components::lines($context, $file)) as [$line, , $name, , $above]) {
                 if (str_contains($above, '#[Url') && ! str_contains($above, '#[Locked]') && in_array($name, self::IDS, true)) {
                     $out[] = $this->finding(Severity::Medium, "#[Url] public \$$name selects a record from the address bar: any link can choose which record the component reads.",
-                        'Authorize the record that it loads, on every request (mount() and each action), or take it from route model binding.', $file, $line, $code);
+                        'Authorize the record that it loads, on every request (mount() and each action), or take it from route model binding.', $file, $line, $context->files->line($file, $line));
                 }
             }
         }

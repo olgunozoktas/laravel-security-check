@@ -5,23 +5,36 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Olgun\SecurityCheck\Checks\Code;
 
-it('reports raw SQL from request data as high, a built fragment as low, and a binding not at all', function () {
+it('reports raw SQL from request data as high, a built fragment as low, ignores comments and bindings', function () {
     $php = "<?php\n"
         ."DB::select(\"select * from users where name = '{\$request->name}'\");\n"
         ."\$q->whereRaw('not '.\$sql, \$bindings);\n"
-        ."\$q->whereRaw('price > ?', [\$price]);\n";
-    expect(check(Code\RawSql::class, ['app/Q.php' => $php]))->toBe([['high', 'app/Q.php', 2], ['low', 'app/Q.php', 3]]);
+        ."\$q->whereRaw('price > ?', [\$price]);\n"
+        ."// DB::select(\"select * from users where id = {\$request->id}\");\n"
+        ."DB::selectOne(sprintf('SELECT * FROM users WHERE email = %s', \$request->email));\n";
+    expect(check(Code\RawSql::class, ['app/Q.php' => $php]))->toBe([
+        ['high', 'app/Q.php', 2],
+        ['low', 'app/Q.php', 3],
+        ['high', 'app/Q.php', 6],
+    ]);
 });
 
-it('reports {!! !!} of a value, JSON without JSON_HEX_TAG as low, and skips safe output', function () {
-    $blade = "{!! \$user->bio !!}\n{!! json_encode(\$data) !!}\n{!! json_encode(\$data, JSON_HEX_TAG) !!}\n{!! csrf_field() !!}\n{!! file_get_contents(resource_path('js/a.js')) !!}\n";
+it('reports {!! !!} of a value, JSON without JSON_HEX_TAG as low, skips safe output and Blade comments', function () {
+    $blade = "{!! \$user->bio !!}\n"
+        ."{!! json_encode(\$data) !!}\n"
+        ."{!! json_encode(\$data, JSON_HEX_TAG) !!}\n"
+        ."{!! csrf_field() !!}\n"
+        ."{!! file_get_contents(resource_path('js/a.js')) !!}\n"
+        ."{{-- Never render {!! \$user->bio !!} raw --}}\n";
     expect(check(Code\UnescapedBlade::class, ['resources/views/a.blade.php' => $blade]))
         ->toBe([['medium', 'resources/views/a.blade.php', 1], ['low', 'resources/views/a.blade.php', 2]]);
 });
 
-it('reports $guarded = [] as low, and the whole request into a model or unguard() as medium', function () {
-    $files = ['app/Models/Post.php' => "<?php\nclass Post { protected \$guarded = []; }\n",
-        'app/Http/C.php' => "<?php\nPost::create(\$request->all());\nModel::unguard();\nPost::create(\$request->validated());\n"];
+it('reports $guarded = [] as low, whole request or unguard() as medium, and skips comments and docs strings', function () {
+    $files = [
+        'app/Models/Post.php' => "<?php\n// Never use \$guarded = []\nclass Post { protected \$guarded = []; }\n",
+        'app/Http/C.php' => "<?php\n/* Do not run ->update(\$request->all()) */\n\$doc = 'Avoid \$guarded = [] and ->update(\$request->all())';\nPost::create(\$request->all());\nModel::unguard();\nPost::create(\$request->validated());\n",
+    ];
     expect(severities(check(Code\MassAssignment::class, $files)))->toBe(['low', 'medium', 'medium']);
 });
 
@@ -55,20 +68,132 @@ it('reports a stored upload in a file with no type rule', function () {
     expect(check(Code\UnvalidatedUploads::class, ['app/A.php' => $good]))->toBe([]);
 });
 
-it('reports a POST form without @csrf, and skips Livewire and Alpine forms', function () {
-    $blade = "<form method=\"POST\" action=\"/a\">\n<input name=\"x\">\n</form>\n<form method=\"POST\" action=\"/b\">\n@csrf\n</form>\n<form method=\"POST\" wire:submit=\"save\">\n</form>\n";
+it('reports a POST form without @csrf, skips Livewire/Alpine forms and Blade comments', function () {
+    $blade = "<form method=\"POST\" action=\"/a\">\n<input name=\"x\">\n</form>\n"
+        ."<form method=\"POST\" action=\"/b\">\n@csrf\n</form>\n"
+        ."<form method=\"POST\" wire:submit=\"save\">\n</form>\n"
+        ."{{-- <form method=\"POST\" action=\"/commented\"></form> --}}\n";
     expect(check(Code\FormsWithoutCsrf::class, ['resources/views/f.blade.php' => $blade]))->toBe([['medium', 'resources/views/f.blade.php', 1]]);
 });
 
-it('reports env() outside config/', function () {
-    expect(severities(check(Code\EnvOutsideConfig::class, ['app/A.php' => "<?php\n\$k = env('API_KEY');\n\$c = config('services.key');\n"])))->toBe(['low']);
+it('reports env() outside config/ and ignores comments and quoted docs strings', function () {
+    $php = "<?php\n// Never call env('COMMENTED')\n\$msg = \"Do not use env('IN_STRING')\";\n\$k = env('API_KEY');\n\$c = config('services.key');\n";
+    expect(check(Code\EnvOutsideConfig::class, ['app/A.php' => $php]))->toBe([['low', 'app/A.php', 4]]);
 });
 
-it('reports a live secret in the code', function () {
-    expect(severities(check(Code\SecretsInCode::class, ['config/services.php' => "<?php\nreturn ['stripe' => 'sk_live_".str_repeat('a1', 12)."'];\n"])))->toBe(['high']);
+it('reports live secrets and remote DB credentials in PHP and JS, skipping placeholders and localhost', function () {
+    expect(severities(check(Code\SecretsInCode::class, [
+        'config/services.php' => "<?php\nreturn ['stripe' => 'sk_live_".str_repeat('a1', 12)."'];\n",
+        'resources/js/cfg.ts' => "export const k = 'AIza".str_repeat('Ab12_', 7)."';\n",
+        'config/db.php' => "<?php\n\$u = 'postgres://app:SuperS3cret99@db.example.com/prod';\n\$ok = 'postgres://app:SuperS3cret99@localhost/dev';\n",
+    ])))->toBe(['high', 'high', 'high']);
     expect(check(Code\SecretsInCode::class, ['config/services.php' => "<?php\nreturn ['stripe' => env('STRIPE_SECRET')];\n"]))->toBe([]);
 });
 
 it('reports an upload stored under the browser\'s file name', function () {
     expect(severities(check(Code\ClientFileName::class, ['app/A.php' => "<?php\n\$f->storeAs('docs', \$f->getClientOriginalName());\n"])))->toBe(['medium']);
+});
+
+it('reports dynamic PHP code execution sinks and skips safe code', function () {
+    $bad = "<?php\n"
+        ."eval(\$code);\n"
+        ."include \$request->input('page');\n"
+        ."Blade::render(\$request->input('tpl'));\n"
+        ."preg_replace('/foo/e', \$x, \$y);\n"
+        ."call_user_func(\$request->input('fn'));\n";
+    $good = "<?php\n// eval(\$code)\n\$doc = 'never use eval(\$x)';\npreg_replace_callback('/foo/', fn (\$m) => \$m[0], \$y);\n";
+    expect(severities(check(Code\CodeExecution::class, ['app/A.php' => $bad])))->toBe(['high', 'high', 'high', 'high', 'high']);
+    expect(check(Code\CodeExecution::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports OS command injection and accepts argument arrays or escapeshellarg()', function () {
+    $bad = "<?php\n"
+        ."shell_exec('ls ' . \$request->input('dir'));\n"
+        ."exec(\"ping -c 1 {\$host}\");\n"
+        ."\$out = `cat \$file`;\n"
+        ."Process::run(\"git show \$ref\");\n";
+    $good = "<?php\n"
+        ."Process::run(['git', 'show', \$ref]);\n"
+        ."exec('ls ' . escapeshellarg(\$dir));\n"
+        ."shell_exec('uptime');\n"
+        ."\$msg = \"Use `{\$key}` in markdown and `\$disk` docs\";\n";
+    expect(severities(check(Code\CommandInjection::class, ['app/A.php' => $bad])))->toBe(['high', 'medium', 'high', 'medium']);
+    expect(check(Code\CommandInjection::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports debug leftovers in PHP and Blade, skipping comments and strings', function () {
+    $files = [
+        'app/A.php' => "<?php\n// dd(\$x);\n\$s = 'dump(\$y)';\nphpinfo();\ndd(\$user);\n",
+        'resources/views/a.blade.php' => "{{-- @dd(\$x) --}}\n@dump(\$order)\n",
+    ];
+    expect(check(Code\DebugLeftovers::class, $files))->toBe([
+        ['high', 'app/A.php', 4],
+        ['medium', 'app/A.php', 5],
+        ['medium', 'resources/views/a.blade.php', 2],
+    ]);
+});
+
+it('reports disabled TLS verification and accepts verified clients', function () {
+    $bad = "<?php\nHttp::withoutVerifying()->get('https://api.test');\n\$o = ['verify' => false];\ncurl_setopt(\$ch, CURLOPT_SSL_VERIFYPEER, false);\n";
+    $good = "<?php\nHttp::get('https://api.test');\n\$o = ['verify' => true];\n";
+    expect(severities(check(Code\InsecureTls::class, ['app/A.php' => $bad])))->toBe(['high', 'high', 'high']);
+    expect(check(Code\InsecureTls::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports open redirects from request input and skips route/intended redirects and mail->to()', function () {
+    $bad = "<?php\nreturn redirect(\$request->input('next'));\nreturn redirect()->away(\$request->url);\n";
+    $good = "<?php\nreturn redirect()->intended('/dashboard');\nMail::to(\$request->email)->send(\$m);\n";
+    expect(severities(check(Code\OpenRedirect::class, ['app/A.php' => $bad])))->toBe(['medium', 'medium']);
+    expect(check(Code\OpenRedirect::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports path traversal from request input and accepts basename() or safe upload access', function () {
+    $bad = "<?php\nfile_get_contents('/tmp/' . \$request->input('file'));\nreturn Storage::download(\$request->path);\n";
+    $good = "<?php\nfile_get_contents('/tmp/' . basename(\$request->input('file')));\n\$f = \$request->file('avatar');\n";
+    expect(severities(check(Code\PathTraversal::class, ['app/A.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\PathTraversal::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports SSRF when outbound HTTP uses request URLs directly', function () {
+    $bad = "<?php\nHttp::get(\$request->input('url'));\ncurl_init(\$request->query('target'));\n";
+    $good = "<?php\nHttp::get('https://api.example.test/items', ['q' => \$request->input('q')]);\n";
+    expect(severities(check(Code\SsrfRequest::class, ['app/A.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\SsrfRequest::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports unsafe unserialize() and dynamic phar:// paths, accepting allowed_classes => false', function () {
+    $bad = "<?php\n\$o = unserialize(\$raw);\nfile_exists('phar://' . \$path);\n";
+    $good = "<?php\n\$o = unserialize(\$raw, ['allowed_classes' => false]);\n\$j = json_decode(\$raw, true);\n";
+    expect(severities(check(Code\UnsafeDeserialization::class, ['app/A.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\UnsafeDeserialization::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports weak authorization patterns and skips safe gates and middleware', function () {
+    $bad = "<?php\nAuth::loginUsingId(\$request->input('id'));\nGate::before(fn () => true);\nRoute::post('/x', fn () => 1)->withoutMiddleware('auth');\n";
+    $good = "<?php\nGate::before(fn (\$u) => \$u->isSuperAdmin() ? true : null);\nAuth::login(\$user);\n";
+    expect(severities(check(Code\WeakAuthorization::class, ['app/A.php' => $bad])))->toBe(['high', 'high', 'medium']);
+    expect(check(Code\WeakAuthorization::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports weak cryptography, PRNG secrets, ECB mode and timing-unsafe comparisons', function () {
+    $bad = "<?php\n"
+        ."\$h = md5(\$password);\n"
+        ."\$resetToken = uniqid();\n"
+        ."openssl_encrypt(\$p, 'aes-256-ecb', \$k);\n"
+        ."if (\$token == \$input) {}\n"
+        ."if (\$expectedSignature === \$sig) {}\n";
+    $good = "<?php\n"
+        ."\$h = Hash::make(\$password);\n"
+        ."\$resetToken = bin2hex(random_bytes(32));\n"
+        ."if (hash_equals(\$expectedSignature, \$sig)) {}\n"
+        ."if (\$token === null) {}\n";
+    expect(severities(check(Code\WeakCryptography::class, ['app/A.php' => $bad])))->toBe(['high', 'high', 'high', 'high', 'medium']);
+    expect(check(Code\WeakCryptography::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports XXE entity resolution flags and accepts safe XML parsing', function () {
+    $bad = "<?php\nsimplexml_load_string(\$xml, 'SimpleXMLElement', LIBXML_NOENT);\nlibxml_disable_entity_loader(false);\n";
+    $good = "<?php\nsimplexml_load_string(\$xml, 'SimpleXMLElement', LIBXML_NONET);\n";
+    expect(severities(check(Code\XxeInjection::class, ['app/A.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\XxeInjection::class, ['app/A.php' => $good]))->toBe([]);
 });

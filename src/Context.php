@@ -12,8 +12,16 @@ final class Context
 {
     public readonly SourceFiles $files;
 
-    public function __construct(public readonly Application $app)
-    {
+    /** @var array<string, mixed>|null */
+    private ?array $composerData = null;
+
+    /** @var array<string, mixed>|null */
+    private ?array $packageData = null;
+
+    public function __construct(
+        public readonly Application $app,
+        public readonly bool $offline = false,
+    ) {
         $this->files = new SourceFiles(rtrim($app->basePath(), '/'));
     }
 
@@ -42,17 +50,64 @@ final class Context
         return $this->app['router'];
     }
 
+    /** @return array<string, mixed> */
+    public function composerJson(): array
+    {
+        if ($this->composerData !== null) {
+            return $this->composerData;
+        }
+        $decoded = json_decode((string) @file_get_contents($this->base().'/composer.json'), true);
+
+        return $this->composerData = is_array($decoded) ? $decoded : [];
+    }
+
+    /** @return array<string, mixed> */
+    public function packageJson(): array
+    {
+        if ($this->packageData !== null) {
+            return $this->packageData;
+        }
+        $decoded = json_decode((string) @file_get_contents($this->base().'/package.json'), true);
+
+        return $this->packageData = is_array($decoded) ? $decoded : [];
+    }
+
     /** The packages that composer.json requires for every environment (not require-dev). @return list<string> */
     public function requiredPackages(): array
     {
-        $json = json_decode((string) @file_get_contents($this->base().'/composer.json'), true);
+        $require = $this->composerJson()['require'] ?? null;
 
-        return array_keys(is_array($json['require'] ?? null) ? $json['require'] : []);
+        return array_keys(is_array($require) ? $require : []);
     }
 
     public function hasLivewire(): bool
     {
-        return class_exists(\Livewire\Component::class) || $this->files->exists('vendor/livewire/livewire');
+        return class_exists(\Livewire\Component::class)
+            || $this->files->exists('vendor/livewire/livewire')
+            || in_array('livewire/livewire', $this->requiredPackages(), true);
+    }
+
+    public function hasInertia(): bool
+    {
+        if (in_array('inertiajs/inertia-laravel', $this->requiredPackages(), true)
+            || $this->files->exists('app/Http/Middleware/HandleInertiaRequests.php')
+            || $this->files->exists('vendor/inertiajs/inertia-laravel')) {
+            return true;
+        }
+        $pkg = $this->packageJson();
+        $deps = [...array_keys((array) ($pkg['dependencies'] ?? [])), ...array_keys((array) ($pkg['devDependencies'] ?? []))];
+        foreach ($deps as $dep) {
+            if (str_starts_with((string) $dep, '@inertiajs/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasFrontend(): bool
+    {
+        return $this->frontendFiles() !== [] || $this->files->exists('package.json');
     }
 
     /** PHP files of the app's own code. @return list<string> */
@@ -65,5 +120,38 @@ final class Context
     public function bladeFiles(): array
     {
         return $this->files->list(['resources/views'], ['.blade.php']);
+    }
+
+    /**
+     * JS, TS, React (JSX/TSX), Vue and Svelte files under configured frontend paths.
+     *
+     * @return list<string>
+     */
+    public function frontendFiles(): array
+    {
+        $paths = array_values(array_filter(array_map('strval', (array) $this->config(
+            'security-check.frontend_paths',
+            ['resources/js', 'resources/ts', 'resources/src', 'resources/components', 'resources/views'],
+        ))));
+
+        return $this->files->list($paths, ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte'], true);
+    }
+
+    /** @return list<string> */
+    public function reactFiles(): array
+    {
+        return array_values(array_filter(
+            $this->frontendFiles(),
+            static fn (string $f): bool => preg_match('/\.(?:jsx|tsx|js|ts|mjs|cjs)$/i', $f) === 1,
+        ));
+    }
+
+    /** @return list<string> */
+    public function vueSvelteFiles(): array
+    {
+        return array_values(array_filter(
+            $this->frontendFiles(),
+            static fn (string $f): bool => str_ends_with($f, '.vue') || str_ends_with($f, '.svelte'),
+        ));
     }
 }

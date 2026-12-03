@@ -57,7 +57,7 @@ final class CheckRegistry
             if (! class_exists($class)) {
                 require_once $file->getPathname();
             }
-            if (class_exists($class) && ! (new ReflectionClass($class))->isAbstract()) {
+            if (class_exists($class) && ! (new ReflectionClass($class))->isAbstract() && is_subclass_of($class, Check::class)) {
                 $out[] = $class;
             }
         }
@@ -78,6 +78,11 @@ final class CheckRegistry
         $skipped = [];
         foreach ($checks as $check) {
             try {
+                if ($context->offline && $check instanceof BaseCheck && $check->requiresNetwork()) {
+                    $skipped[] = $check->name();
+
+                    continue;
+                }
                 if (! $check->applies($context)) {
                     $skipped[] = $check->name();
 
