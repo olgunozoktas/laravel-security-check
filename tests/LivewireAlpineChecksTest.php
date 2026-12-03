@@ -47,9 +47,14 @@ it('reports a cross-user computed cache with no key (single or multiline)', func
 });
 
 it('reports a Livewire page behind middleware that the update endpoint does not repeat', function () {
+    Route::aliasMiddleware('permission', Spatie\Permission\Middleware\PermissionMiddleware::class);
     Route::get('billing', BillingPage::class)->middleware('permission:manage billing');
     Route::get('plain', fn () => 1)->middleware('permission:x');
     expect(severities(check(Livewire\MiddlewareNotRepeated::class, LIVEWIRE)))->toBe(['medium']);
+
+    // Once the resolved class of the alias is registered as persistent middleware, it stops flagging.
+    $provider = "<?php\nuse Spatie\\Permission\\Middleware\\PermissionMiddleware;\nLivewire::addPersistentMiddleware([PermissionMiddleware::class]);\n";
+    expect(check(Livewire\MiddlewareNotRepeated::class, [...LIVEWIRE, 'app/Providers/AppServiceProvider.php' => $provider]))->toBe([]);
 });
 
 it('reports unguarded #[On] Livewire event listeners that persist data', function () {

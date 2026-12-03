@@ -168,9 +168,12 @@ it('reports insecure iframes and unsafe target="_blank" links', function () {
         '<a href={ext} target="_blank" rel="opener">bad</a>',
         '<a href="https://example.com" target="_blank">missing</a>',
         '<a href="https://example.com" target="_blank" rel="noopener noreferrer">good</a>',
+        '<a href="{{ route(\'admin.preview\', $item) }}" target="_blank" rel="opener">same-origin</a>',
+        '<a href="/admin/preview" target="_blank" rel="opener">same-origin-path</a>',
+        '<a href="/{{ $path }}" target="_blank" rel="opener">protocol-relative-risk</a>',
     ]);
     expect(severities(check(Frontend\InsecureIframe::class, ['resources/js/Embed.tsx' => $tsx])))->toBe(['medium', 'low']);
-    expect(severities(check(Frontend\UnsafeTargetBlank::class, ['resources/js/Embed.tsx' => $tsx])))->toBe(['medium', 'low']);
+    expect(severities(check(Frontend\UnsafeTargetBlank::class, ['resources/js/Embed.tsx' => $tsx])))->toBe(['medium', 'low', 'medium']);
 });
 
 it('reports Vite production source maps enabled and accepts false or hidden', function () {
