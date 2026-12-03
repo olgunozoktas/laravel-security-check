@@ -10,13 +10,16 @@ namespace Olgun\SecurityCheck;
  * Tracks variables assigned from HTTP request sources (`$request->input(...)`, `request(...)`, `$_GET`, `$_POST`,
  * `$_REQUEST`, `$_COOKIE`) within each function/method scope and clears taint when a variable is constrained via an
  * allow-list (`match`, `in_array`) or sanitizer (`basename`, `realpath`, `(int)`, `intval`, `validated()`, `enum()`,
- * `escapeshellarg()`).
+ * `escapeshellarg()`), or by a URL of the app's own router (`route()`, `action()`, `URL::signedRoute()`).
  */
 final class TaintTracker
 {
     private const SOURCE = '/(?:\$request->(?:input|query|post|get|string|header|cookie|route|all|only|except)\s*\(|\$request->(?!user\b|validated\b|safe\b|integer\b|float\b|boolean\b|enum\b|ip\b|ips\b|method\b|isMethod\b|has\b|filled\b|missing\b|file\b|hasFile\b|session\b|routeIs\b|fullUrl\b|url\b|path\b)[a-zA-Z_]\w*\b(?!\s*\()|\brequest\s*\(\s*[\'"]|\brequest\s*\(\s*\)\s*->|\$_(?:GET|POST|REQUEST|COOKIE)\s*\[)/';
 
     private const SANITIZER = '/\b(?:match\s*\(|basename\s*\(|realpath\s*\(|intval\s*\(|floatval\s*\(|boolval\s*\(|filter_var\s*\(|escapeshellarg\s*\(|escapeshellcmd\s*\(|Str::slug\s*\(|Str::uuid\s*\(|Hash::make\s*\(|bcrypt\s*\(|preg_replace\s*\(|->validated\s*\(|->safe\s*\(|->integer\s*\(|->float\s*\(|->boolean\b|->enum\s*\()|\(\s*(?:int|integer|float|double|bool|boolean)\s*\)/i';
+
+    /** A URL that the app's own router builds: route parameters are encoded into its path, so the host stays the app's. */
+    private const OWN_ROUTE = '/^\s*(?:route|to_route|action|url\s*\(\s*\)\s*->\s*route|URL::(?:route|signedRoute|temporarySignedRoute|action))\s*\(/';
 
     private const TERNARY_LITERAL = '/\?\s*[\'"][^\'"]*[\'"]\s*:\s*[\'"][^\'"]*[\'"]\s*;?\s*$/';
 
@@ -54,7 +57,7 @@ final class TaintTracker
                 $var = $m[1];
                 $rhs = $m[2];
 
-                if (preg_match(self::SANITIZER, $rhs) === 1 || preg_match(self::TERNARY_LITERAL, $rhs) === 1) {
+                if (preg_match(self::SANITIZER, $rhs) === 1 || preg_match(self::TERNARY_LITERAL, $rhs) === 1 || preg_match(self::OWN_ROUTE, $rhs) === 1) {
                     unset($tainted[$var]);
 
                     continue;

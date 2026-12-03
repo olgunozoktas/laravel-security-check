@@ -34,13 +34,16 @@ final class SessionFixation extends BaseFileCheck
         $out = [];
 
         $hasRegenerate = preg_match('/session\s*\(\s*\)->regenerate\s*\(|->session\s*\(\s*\)->regenerate\s*\(|Session::regenerate\s*\(/', $text) === 1;
-        $hasInvalidate = preg_match('/session\s*\(\s*\)->invalidate\s*\(|->session\s*\(\s*\)->invalidate\s*\(|Session::invalidate\s*\(/', $text) === 1;
+        $hasInvalidate = preg_match('/session\s*\(\s*\)->invalidate\s*\(|->session\s*\(\s*\)->invalidate\s*\(|Session::invalidate\s*\(/', $text) === 1
+            || ($hasRegenerate && preg_match('/session\s*\(\s*\)->flush\s*\(|->session\s*\(\s*\)->flush\s*\(|Session::flush\s*\(/', $text) === 1);
+        // A form request (the starter kits' LoginRequest) only checks the credentials: its controller regenerates the session.
+        $formRequest = str_contains($file, 'Http/Requests/');
 
         foreach ($lines as $i => $line) {
             $ln = $i + 1;
             $code = $rawLines[$i] ?? $line;
 
-            if (! $hasRegenerate && preg_match('/(?:Auth::(?:guard\([^)]*\)\s*->\s*)?|auth\([^)]*\)\s*->\s*)(?:login|loginUsingId|attempt)\s*\(/', $line) === 1) {
+            if (! $hasRegenerate && ! $formRequest && preg_match('/(?:Auth::(?:guard\([^)]*\)\s*->\s*)?|auth\([^)]*\)\s*->\s*)(?:login|loginUsingId|attempt)\s*\(/', $line) === 1) {
                 $out[] = $this->finding(
                     Severity::Medium,
                     'Authentication call without session()->regenerate(): an attacker who planted a session ID before login can hijack the authenticated session (session fixation).',

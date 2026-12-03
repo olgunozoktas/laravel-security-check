@@ -14,6 +14,8 @@ final class PathTraversal extends BaseFileCheck
 {
     private const REQ = '(?:\$request->|\brequest\s*\(|\$_(?:GET|POST|REQUEST)\b)';
 
+    private const UPLOAD = '/(?:\$request->|\brequest\s*\(\s*\)->)(?:file|allFiles|hasFile)\s*\([^)]*\)/';
+
     private const SINK_CALL = '/(?:(?<![\w>:$])(?:file_get_contents|file_put_contents|fopen|readfile|unlink|copy|rename|is_file)|(?:Storage|File)::(?:get|put|delete|download|path|response|exists)|response\s*\(\s*\)->(?:download|file))\s*\(([^;\n]+)/';
 
     public function group(): string { return 'code'; }
@@ -41,7 +43,8 @@ final class PathTraversal extends BaseFileCheck
             if (preg_match('/\b(?:basename|realpath)\s*\(/', $line) === 1) {
                 continue;
             }
-            $direct = preg_match('/'.self::REQ.'/', $args) === 1;
+            // An uploaded file's own path (`$request->file('f')->getRealPath()`) is the server's temporary file, not input.
+            $direct = preg_match('/'.self::REQ.'/', (string) preg_replace(self::UPLOAD, '', $args)) === 1;
             $tainted = TaintTracker::containsAnyVar($args, $taint[$i] ?? []);
             if (! $direct && ! $tainted) {
                 continue;

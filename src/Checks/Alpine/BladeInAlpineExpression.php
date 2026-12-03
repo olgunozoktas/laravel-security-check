@@ -11,6 +11,12 @@ use Olgun\SecurityCheck\Severity;
 /** Server output inside an Alpine EXPRESSION attribute (alpinejs-security, seam B). */
 final class BladeInAlpineExpression extends AlpineCheck implements FileCheck
 {
+    /** Server output that can only be a number or a literal of the template: no user text reaches the expression. */
+    private const SAFE_INNER = '/^(?:\(int\)\s*[$\w>\-]+(?:\([^()]*\))?|intval\((?:[^()]|\([^()]*\))*\)'
+        .'|(?:count|strlen|mb_strlen)\((?:[^()]|\([^()]*\))*\)|\$\w+(?:->\w+)*->count\(\s*\)'
+        .'|\$loop->(?:index|iteration|count|remaining|depth)'
+        .'|[^?\'"]+\?\s*\'[^\'\\\\]*\'\s*:\s*\'[^\'\\\\]*\'|[^?\'"]+\?\s*"[^"\\\\]*"\s*:\s*"[^"\\\\]*")$/';
+
     public function files(Context $context): array
     {
         return $context->bladeFiles();
@@ -49,7 +55,12 @@ final class BladeInAlpineExpression extends AlpineCheck implements FileCheck
             if (str_starts_with($attr, ':') && AlpineSource::isComponentTag($text, $at)) {
                 continue;
             }
-            if (AlpineSource::looksLikePhp($whole) || AlpineSource::encoded($whole)) {
+            // Decide "PHP binding or Alpine expression" on the attribute without its Blade output: `->` in
+            // `{{ $user->name }}` says nothing about the attribute itself.
+            if (AlpineSource::looksLikePhp((string) preg_replace('/'.AlpineSource::INTERP.'/s', '', $whole)) || AlpineSource::encoded($whole)) {
+                continue;
+            }
+            if ($this->onlySafeOutput($val)) {
                 continue;
             }
             if ($this->isSafeExpression($whole, $val, $safeConfig)) {
@@ -71,6 +82,21 @@ final class BladeInAlpineExpression extends AlpineCheck implements FileCheck
         }
 
         return $out;
+    }
+
+    private function onlySafeOutput(string $val): bool
+    {
+        if (preg_match_all('/'.AlpineSource::INTERP.'/s', $val, $interps) === 0) {
+            return false;
+        }
+        foreach ($interps[0] as $tag) {
+            $inner = trim((string) preg_replace('/^(?:\{\{|\{!!|<\?=)\s*|\s*(?:\}\}|!!\}|\?>)$/', '', $tag));
+            if (preg_match(self::SAFE_INNER, $inner) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function isSafeExpression(string $whole, string $val, mixed $safeConfig): bool
