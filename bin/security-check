@@ -5,9 +5,9 @@ declare(strict_types=1);
 
 /*
  * Standalone CLI for laravel-security-check: boots a Laravel app read-only (bootstrap/app.php) and runs all checks.
- * Usage: bin/security-check <app folder> [--only=a,b] [--except=c] [--fail-on=medium] [--format=text|json|sarif|github]
- *        [--json] [--strict] [--offline] [--diff=<ref>] [--staged] [--baseline=<file>] [--generate-baseline=<file>]
- *        [--cache] [--list]
+ * Usage: bin/security-check <app folder> [--only=a,b] [--except=c] [--fail-on=medium]
+ *        [--format=text|json|sarif|github|markdown|junit] [--json] [--strict] [--offline] [--diff=<ref>] [--staged]
+ *        [--baseline=<file>] [--generate-baseline=<file>] [--cache] [--profile] [--explain=<check>] [--list]
  * Exit 1: a finding at or above --fail-on; 0: none; 2: a wrong argument or an app that does not boot.
  */
 
@@ -26,15 +26,17 @@ $options = [
     'baseline' => '',
     'generate-baseline' => '',
     'cache' => false,
+    'profile' => false,
+    'explain' => '',
     'list' => false,
 ];
 foreach ($args as $arg) {
-    if (preg_match('/^--(only|except|fail-on|format|diff|baseline|generate-baseline)=(.*)$/', $arg, $m)) {
+    if (preg_match('/^--(only|except|fail-on|format|diff|baseline|generate-baseline|explain)=(.*)$/', $arg, $m)) {
         $options[$m[1]] = $m[2];
-    } elseif (in_array($arg, ['--json', '--strict', '--offline', '--staged', '--cache', '--list'], true)) {
+    } elseif (in_array($arg, ['--json', '--strict', '--offline', '--staged', '--cache', '--profile', '--list'], true)) {
         $options[substr($arg, 2)] = true;
     } elseif ($arg === '-h' || $arg === '--help') {
-        fwrite(STDOUT, "Usage: security-check <app folder> [--only=...] [--except=...] [--fail-on=high|medium|low|info] [--format=text|json|sarif|github] [--json] [--strict] [--offline] [--diff=<ref>] [--staged] [--baseline=<file>] [--generate-baseline=<file>] [--cache] [--list]\n");
+        fwrite(STDOUT, "Usage: security-check <app folder> [--only=...] [--except=...] [--fail-on=high|medium|low|info] [--format=text|json|sarif|github|markdown|junit] [--json] [--strict] [--offline] [--diff=<ref>] [--staged] [--baseline=<file>] [--generate-baseline=<file>] [--cache] [--profile] [--explain=<check>] [--list]\n");
         exit(0);
     } else {
         $path = $arg;
@@ -74,10 +76,21 @@ if ($options['staged'] || $options['diff'] !== '') {
 $context = new Olgun\SecurityCheck\Context($laravel, (bool) $options['offline'], (bool) $options['strict'], $onlyFiles);
 $runner = new Olgun\SecurityCheck\Runner();
 
+if ($options['explain'] !== '') {
+    $check = $runner->findCheck($context, (string) $options['explain']);
+    if ($check === null) {
+        fwrite(STDERR, 'security-check: unknown check: '.(string) $options['explain']."\n");
+        exit(2);
+    }
+    fwrite(STDOUT, Olgun\SecurityCheck\SecurityStandards::formatExplain($check)."\n");
+    exit(0);
+}
+
 if ($options['list']) {
     foreach ($runner->listChecks($context) as $check) {
         $summary = $check instanceof Olgun\SecurityCheck\BaseCheck ? $check->summary() : '';
-        fwrite(STDOUT, sprintf("%-13s %-32s %s\n", $check->group(), $check->name(), $summary));
+        $cwe = Olgun\SecurityCheck\SecurityStandards::cwe($check->name()) ?? '';
+        fwrite(STDOUT, sprintf("%-13s %-30s %-9s %s\n", $check->group(), $check->name(), $cwe, $summary));
     }
     exit(0);
 }
@@ -126,4 +139,8 @@ if ($options['baseline'] !== '') {
 
 $report = $runner->run($context, $only, $except, $baseline, $cache);
 fwrite(STDOUT, $report->format($format)."\n");
+if ($options['profile']) {
+    $stream = in_array($format, ['json', 'sarif', 'junit'], true) ? STDERR : STDOUT;
+    fwrite($stream, $report->profileText()."\n");
+}
 exit($report->failsAt($floor) ? 1 : 0);

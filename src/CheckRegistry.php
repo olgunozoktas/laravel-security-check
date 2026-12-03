@@ -19,6 +19,15 @@ use Throwable;
  */
 final class CheckRegistry
 {
+    /** @var array<string, float> check name => cumulative elapsed ms from the most recent run() */
+    private array $lastTimings = [];
+
+    /** @return array<string, float> */
+    public function lastTimings(): array
+    {
+        return $this->lastTimings;
+    }
+
     /** @return list<Check> */
     public function all(Context $context): array
     {
@@ -77,8 +86,12 @@ final class CheckRegistry
     {
         $findings = [];
         $skipped = [];
+        /** @var array<string, float> $timingsNs */
+        $timingsNs = [];
         /** @var array<string, list<FileCheck>> $fileBuckets */
         $fileBuckets = [];
+        /** @var list<PostFileCheck> $postFileChecks */
+        $postFileChecks = [];
         /** @var list<Check> $otherChecks */
         $otherChecks = [];
 
@@ -97,6 +110,9 @@ final class CheckRegistry
                 if ($check instanceof FileCheck) {
                     foreach ($check->files($context) as $file) {
                         $fileBuckets[$file][] = $check;
+                    }
+                    if ($check instanceof PostFileCheck) {
+                        $postFileChecks[] = $check;
                     }
                 } else {
                     if ($context->onlyFiles !== null && $check instanceof BaseCheck && ! $check->appliesToDiff($context->onlyFiles)) {
@@ -129,11 +145,14 @@ final class CheckRegistry
 
             $fileFindings = [];
             foreach ($fileChecks as $check) {
+                $t0 = hrtime(true);
                 try {
                     array_push($fileFindings, ...$check->checkFile($file, $context));
                 } catch (Throwable $e) {
                     $fileFindings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.', $file);
                 }
+                $name = $check->name();
+                $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
             }
             if ($cache !== null && $fileHash !== '') {
                 $cache->put($file, $fileHash, $checksKey, $fileFindings);
@@ -145,14 +164,32 @@ final class CheckRegistry
             $cache->persist();
         }
 
-        // Non-file checks (config, routes, Livewire multi-file, composer/npm audit).
+        // Repository-wide post-file passes (for example git tracked secrets in SecretsInCode).
+        foreach ($postFileChecks as $check) {
+            $t0 = hrtime(true);
+            try {
+                array_push($findings, ...$check->runGlobal($context));
+            } catch (Throwable $e) {
+                $findings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.');
+            }
+            $name = $check->name();
+            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
+        }
+
+        // Non-file checks (config, routes, composer/npm audit).
         foreach ($otherChecks as $check) {
+            $t0 = hrtime(true);
             try {
                 array_push($findings, ...$check->run($context));
             } catch (Throwable $e) {
                 $findings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.');
             }
+            $name = $check->name();
+            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
         }
+
+        arsort($timingsNs);
+        $this->lastTimings = array_map(static fn (float $ns): float => round($ns / 1_000_000, 2), $timingsNs);
 
         usort($findings, static fn (Finding $a, Finding $b): int => [$b->severity->rank(), $a->check, $a->file ?? '', $a->line ?? 0] <=> [$a->severity->rank(), $b->check, $b->file ?? '', $b->line ?? 0]);
 

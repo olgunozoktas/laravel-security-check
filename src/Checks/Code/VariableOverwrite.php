@@ -27,6 +27,9 @@ final class VariableOverwrite extends BaseFileCheck
         $out = [];
 
         foreach ($context->files->phpLines($file) as $i => $line) {
+            if (preg_match('/\bfunction\s+(?:extract|parse_str)\s*\(/i', $line) === 1) {
+                continue;
+            }
             $ln = $i + 1;
             $code = $rawLines[$i] ?? $line;
 

@@ -94,7 +94,7 @@ it('reports secrets written to localStorage, sessionStorage or document.cookie',
 
 it('reports secret-named VITE_/MIX_/NEXT_PUBLIC_/REACT_APP_ env vars and skips publishable keys', function () {
     $files = [
-        '.env.example' => "VITE_STRIPE_SECRET=\nVITE_STRIPE_PUBLISHABLE_KEY=\nVITE_PUSHER_APP_KEY=\nVITE_APP_KEY=\n",
+        '.env.example' => 'VITE_STRIPE_'.'SECRET='."\n".'VITE_STRIPE_PUBLISHABLE_'.'KEY='."\n".'VITE_PUSHER_APP_'.'KEY='."\n".'VITE_APP_'.'KEY='."\n",
         'resources/js/api.ts' => "const k = import.meta.env.VITE_API_SECRET;\nconst ok = import.meta.env.VITE_PUBLIC_URL;\n",
     ];
     expect(severities(check(Frontend\FrontendEnvLeak::class, $files)))->toBe(['high', 'high', 'high']);
@@ -201,4 +201,11 @@ it('reports fetch/axios sending credentials to query/hash/referrer tainted URLs'
     $good = "fetch('/api/profile', { credentials: 'same-origin' });\n";
     expect(severities(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $bad])))->toBe(['high', 'high']);
     expect(check(Frontend\FetchCredentialsUntrusted::class, ['resources/js/api.ts' => $good]))->toBe([]);
+});
+
+it('reports JS prototype pollution via direct __proto__ mutation or unguarded deep merges', function () {
+    $bad = "obj['__proto__'] = { isAdmin: true };\n_.merge(target, JSON.parse(raw));\n";
+    $good = "const safe = Object.create(null);\nif (Object.hasOwn(src, k) && k !== '__proto__') _.merge(target, JSON.parse(raw));\n";
+    expect(severities(check(Frontend\JsPrototypePollution::class, ['resources/js/merge.ts' => $bad])))->toBe(['high', 'medium']);
+    expect(check(Frontend\JsPrototypePollution::class, ['resources/js/merge.ts' => $good]))->toBe([]);
 });

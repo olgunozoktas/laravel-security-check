@@ -12,6 +12,7 @@ use Olgun\SecurityCheck\GitDiff;
 use Olgun\SecurityCheck\Report;
 use Olgun\SecurityCheck\ResultCache;
 use Olgun\SecurityCheck\Runner;
+use Olgun\SecurityCheck\SecurityStandards;
 use Olgun\SecurityCheck\Severity;
 
 /**
@@ -25,7 +26,7 @@ final class SecurityCheckCommand extends Command
         {--only= : Comma-separated groups (config, database, code, livewire, alpine, frontend, dependencies) or check names}
         {--except= : Comma-separated groups or check names to exclude}
         {--fail-on=medium : The lowest severity that exits 1: high, medium, low or info}
-        {--format=text : Output format: text, json, sarif or github}
+        {--format=text : Output format: text, json, sarif, github, markdown or junit}
         {--json : Shorthand for --format=json}
         {--strict : Enable strict security checks, elevate defense-in-depth severities, and require reasons on inline ignores}
         {--offline : Skip checks that require network access (composer audit, npm audit)}
@@ -34,6 +35,8 @@ final class SecurityCheckCommand extends Command
         {--baseline= : Path to a baseline JSON file of accepted findings}
         {--generate-baseline= : Write current findings to a baseline JSON file and exit 0}
         {--cache : Reuse cached per-file results for unchanged files}
+        {--profile : Print slowest checks and cache hit/miss stats}
+        {--explain= : Explain a specific check (CWE, OWASP, vulnerable and fixed examples) and exit}
         {--list : List every discovered security check and exit}';
 
     protected $description = 'Check the app for security problems, without AI and without changing anything';
@@ -58,10 +61,24 @@ final class SecurityCheckCommand extends Command
 
         $context = new Context($this->laravel, $offline, $strict, $onlyFiles);
 
+        $explain = $this->option('explain');
+        if (is_string($explain) && $explain !== '') {
+            $check = $runner->findCheck($context, $explain);
+            if ($check === null) {
+                $this->error("Unknown security check: {$explain}. Run --list to see available checks.");
+
+                return 2;
+            }
+            $this->line(SecurityStandards::formatExplain($check));
+
+            return 0;
+        }
+
         if ($this->option('list')) {
             foreach ($runner->listChecks($context) as $check) {
                 $summary = $check instanceof BaseCheck ? $check->summary() : '';
-                $this->line(sprintf('%-13s %-32s %s', $check->group(), $check->name(), $summary));
+                $cwe = SecurityStandards::cwe($check->name()) ?? '';
+                $this->line(sprintf('%-13s %-30s %-9s %s', $check->group(), $check->name(), $cwe, $summary));
             }
 
             return 0;
@@ -115,6 +132,13 @@ final class SecurityCheckCommand extends Command
 
         $report = $runner->run($context, $only, $except, $baseline, $cache);
         $this->line($report->format($format));
+        if ($this->option('profile')) {
+            if (in_array($format, ['json', 'sarif', 'junit'], true)) {
+                $this->getOutput()->getErrorStyle()->writeln($report->profileText());
+            } else {
+                $this->line($report->profileText());
+            }
+        }
 
         return $report->failsAt($floor) ? 1 : 0;
     }

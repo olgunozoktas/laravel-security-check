@@ -78,7 +78,10 @@ it('reports a POST form without @csrf, skips Livewire/Alpine forms and Blade com
 
 it('reports env() outside config/ and ignores comments and quoted docs strings', function () {
     $php = "<?php\n// Never call env('COMMENTED')\n\$msg = \"Do not use env('IN_STRING')\";\n\$k = env('API_KEY');\n\$c = config('services.key');\n";
-    expect(check(Code\EnvOutsideConfig::class, ['app/A.php' => $php]))->toBe([['low', 'app/A.php', 4]]);
+    expect(check(Code\EnvOutsideConfig::class, [
+        'app/A.php' => $php,
+        'resources/views/app.blade.php' => "@env('local')\n  <span>local</span>\n@endenv\n",
+    ]))->toBe([['low', 'app/A.php', 4]]);
 });
 
 it('reports live secrets and remote DB credentials in PHP and JS, skipping placeholders and localhost', function () {
@@ -115,6 +118,9 @@ it('reports OS command injection and accepts argument arrays or escapeshellarg()
     $good = "<?php\n"
         ."Process::run(['git', 'show', \$ref]);\n"
         ."exec('ls ' . escapeshellarg(\$dir));\n"
+        ."\$command = sprintf('git -C %s status', escapeshellarg(\$dir));\n"
+        ."@exec(\$command . ' 2>/dev/null', \$out, \$code);\n"
+        ."class Health { private function system(array \$base): array { return \$base; } }\n"
         ."shell_exec('uptime');\n"
         ."\$msg = \"Use `{\$key}` in markdown and `\$disk` docs\";\n";
     expect(severities(check(Code\CommandInjection::class, ['app/A.php' => $bad])))->toBe(['high', 'medium', 'high', 'medium']);
@@ -242,7 +248,11 @@ it('reports non-expiring URL::signedRoute() for sensitive flows and accepts temp
 
 it('reports variable overwrite via extract() without EXTR_SKIP or 1-arg parse_str()', function () {
     $bad = "<?php\nextract(\$request->all());\nparse_str(\$query);\n";
-    $good = "<?php\nextract(\$safe, EXTR_SKIP);\nparse_str(\$query, \$out);\nparse_str((string) parse_url(\$url, PHP_URL_QUERY), \$parsed);\n";
+    $good = "<?php\n"
+        ."class Extractor { public function extract(array \$links): array { return \$links; } }\n"
+        ."extract(\$safe, EXTR_SKIP);\n"
+        ."parse_str(\$query, \$out);\n"
+        ."parse_str((string) parse_url(\$url, PHP_URL_QUERY), \$parsed);\n";
     expect(severities(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $bad])))->toBe(['high', 'high']);
     expect(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $good]))->toBe([]);
 });
@@ -261,15 +271,64 @@ it('reports webhook routes whose controller has no signature verification', func
     $dir = makeApp([
         'app/Http/Controllers/UnsignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass UnsignedWebhookController { public function __invoke() { return 'ok'; } }\n",
         'app/Http/Controllers/SignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass SignedWebhookController { public function __invoke() { return hash_equals('a', 'b'); } }\n",
+        'app/Http/Controllers/HelperVerifiedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass HelperVerifiedWebhookController { public function __invoke(\$request) { if (! WebhookVerifier::verifies(\$request)) abort(403); return 'ok'; } }\n",
     ]);
     require_once $dir.'/app/Http/Controllers/UnsignedWebhookController.php';
     require_once $dir.'/app/Http/Controllers/SignedWebhookController.php';
+    require_once $dir.'/app/Http/Controllers/HelperVerifiedWebhookController.php';
 
     Route::post('stripe/webhook', App\Http\Controllers\UnsignedWebhookController::class);
     Route::post('github/webhook', App\Http\Controllers\SignedWebhookController::class);
+    Route::post('webhooks/media', App\Http\Controllers\HelperVerifiedWebhookController::class);
 
     $check = app(Code\WebhookSignature::class);
     $found = $check->run(new Olgun\SecurityCheck\Context(app()));
     expect(array_map(static fn ($f): string => $f->severity->value.':'.$f->file, $found))
         ->toBe(['high:app/Http/Controllers/UnsignedWebhookController.php']);
+});
+
+it('reports Filament User missing FilamentUser::canAccessPanel() or returning true unconditionally', function () {
+    $composer = json_encode(['require' => ['filament/filament' => '^3.0']]);
+    expect(severities(check(Code\FilamentAdminAccess::class, [
+        'composer.json' => $composer,
+        'app/Models/User.php' => "<?php\nclass User extends Authenticatable {}\n",
+    ])))->toBe(['high']);
+
+    expect(severities(check(Code\FilamentAdminAccess::class, [
+        'composer.json' => $composer,
+        'app/Models/User.php' => "<?php\nclass User extends Authenticatable implements FilamentUser { public function canAccessPanel(Panel \$p): bool { return true; } }\n",
+    ])))->toBe(['high']);
+
+    expect(check(Code\FilamentAdminAccess::class, [
+        'composer.json' => $composer,
+        'app/Models/User.php' => "<?php\nclass User extends Authenticatable implements FilamentUser { public function canAccessPanel(Panel \$p): bool { return \$this->is_admin; } }\n",
+    ]))->toBe([]);
+});
+
+it('reports unconditional Horizon/Telescope/Pulse dashboard gates', function () {
+    $bad = "<?php\nHorizon::auth(fn () => true);\nGate::define('viewPulse', fn () => true);\n";
+    $good = "<?php\nHorizon::auth(fn (\$req) => \$req->user()?->is_admin === true);\n";
+    expect(severities(check(Code\HorizonTelescopeAuth::class, ['app/Providers/HorizonServiceProvider.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\HorizonTelescopeAuth::class, ['app/Providers/HorizonServiceProvider.php' => $good]))->toBe([]);
+});
+
+it('reports Octane singletons capturing request/user and mutable static per-request properties', function () {
+    $composer = json_encode(['require' => ['laravel/octane' => '^2.0']]);
+    $bad = "<?php\nclass AppServiceProvider {\n    public static ?User \$currentUser = null;\n    public function register() { \$this->app->singleton(Svc::class, fn (\$app) => new Svc(\$app['request'])); }\n}\n";
+    $good = "<?php\nclass AppServiceProvider {\n    public function register() { \$this->app->scoped(Svc::class, fn (\$app) => new Svc(\$app['request'])); }\n}\n";
+    expect(severities(check(Code\OctaneStateLeak::class, ['composer.json' => $composer, 'app/Providers/AppServiceProvider.php' => $bad])))->toBe(['high', 'medium']);
+    expect(check(Code\OctaneStateLeak::class, ['composer.json' => $composer, 'app/Providers/AppServiceProvider.php' => $good]))->toBe([]);
+});
+
+it('reports password-reset and OTP POST endpoints missing throttle middleware', function () {
+    Route::post('forgot-password', fn () => 1);
+    Route::post('verify-otp', fn () => 1)->middleware('throttle:6,1');
+    expect(severities(check(Code\SensitiveEndpointThrottle::class)))->toBe(['medium']);
+});
+
+it('reports environment checks bypassing auth or webhook verification', function () {
+    $bad = "<?php\nif (config('app.env') !== 'production') {\n    return true;\n}\nif (app()->isLocal()) {\n    return \$next(\$request);\n}\n";
+    $good = "<?php\nabort_unless(app()->environment('local'), 404);\nif (! hash_equals(\$expected, \$sig)) { abort(403); }\nreturn \$next(\$request);\n";
+    expect(severities(check(Code\EnvAuthBypass::class, ['app/Http/Middleware/VerifyWebhook.php' => $bad])))->toBe(['high', 'medium']);
+    expect(check(Code\EnvAuthBypass::class, ['app/Http/Middleware/VerifyWebhook.php' => $good]))->toBe([]);
 });

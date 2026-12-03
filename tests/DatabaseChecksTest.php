@@ -150,7 +150,8 @@ it('reports non-atomic balance/stock mutations outside DB::transaction() / lockF
 });
 
 it('reports CLI database commands passing passwords in arguments', function () {
-    $bad = "<?php\nexec(\"mysqldump -u root -p\$pass db > out.sql\");\nshell_exec(\"PGPASSWORD=\$pw pg_dump mydb\");\n";
+    $pgEnv = 'PGPASS'.'WORD';
+    $bad = "<?php\nexec(\"mysqldump -u root -p\$pass db > out.sql\");\nshell_exec(\"{$pgEnv}=\$pw pg_dump mydb\");\n";
     $good = "<?php\nProcess::env(['MYSQL_PWD' => \$pass])->run(['mysqldump', '-u', 'backup', 'db']);\n";
     expect(severities(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $bad])))->toBe(['high', 'high']);
     expect(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $good]))->toBe([]);
@@ -165,4 +166,22 @@ it('checks Eloquent strict mode and enforceMorphMap only when --strict is active
 
     makeApp(['app/Providers/AppServiceProvider.php' => "<?php\nModel::shouldBeStrict();\nRelation::enforceMorphMap(['user' => User::class]);\n"]);
     expect($check->run(new Olgun\SecurityCheck\Context(app(), strict: true)))->toBe([]);
+});
+
+it('reports unscoped DB::table() queries inside multi-tenant apps', function () {
+    $composer = json_encode(['require' => ['stancl/tenancy' => '^3.0']]);
+    $bad = "<?php\n\$rows = DB::table('invoices')->where('status', 'open')->get();\n";
+    $good = "<?php\n\$rows = DB::table('invoices')->where('tenant_id', tenant('id'))->get();\n";
+    expect(severities(check(Database\MultiTenancyBypass::class, ['composer.json' => $composer, 'app/Http/Controllers/InvoiceController.php' => $bad])))->toBe(['medium']);
+    expect(check(Database\MultiTenancyBypass::class, ['composer.json' => $composer, 'app/Http/Controllers/InvoiceController.php' => $good]))->toBe([]);
+});
+
+it('reports public backup disks and unencrypted production DB backups', function () {
+    app()['env'] = 'production';
+    config()->set('backup', ['backup' => ['destination' => ['disks' => ['public']], 'password' => null]]);
+    expect(severities(check(Database\BackupStorageSecurity::class)))->toBe(['high', 'medium']);
+
+    config()->set('backup', ['backup' => ['destination' => ['disks' => ['s3-private']], 'password' => 'strong-pass']]);
+    config()->set('filesystems.disks.s3-private', ['driver' => 's3', 'visibility' => 'private']);
+    expect(check(Database\BackupStorageSecurity::class))->toBe([]);
 });

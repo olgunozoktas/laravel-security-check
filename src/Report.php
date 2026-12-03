@@ -7,21 +7,24 @@ namespace Olgun\SecurityCheck;
 use InvalidArgumentException;
 use Olgun\SecurityCheck\Formatters\GithubActionsFormatter;
 use Olgun\SecurityCheck\Formatters\JsonFormatter;
+use Olgun\SecurityCheck\Formatters\JunitFormatter;
+use Olgun\SecurityCheck\Formatters\MarkdownFormatter;
 use Olgun\SecurityCheck\Formatters\ReportFormatter;
 use Olgun\SecurityCheck\Formatters\SarifFormatter;
 use Olgun\SecurityCheck\Formatters\TextFormatter;
 
 /**
- * The security check result. Uses Strategy formatters (`text`, `json`, `sarif`, `github`) so new output formats do not
- * bloat the report value object.
+ * The security check result. Uses Strategy formatters (`text`, `json`, `sarif`, `github`, `markdown`, `junit`) so new
+ * output formats do not bloat the report value object.
  */
 final class Report
 {
-    public const FORMATS = ['text', 'json', 'sarif', 'github'];
+    public const FORMATS = ['text', 'json', 'sarif', 'github', 'markdown', 'junit'];
 
     /**
      * @param  list<Finding>  $findings
      * @param  list<string>  $skipped
+     * @param  array<string, float>  $timings  check name => cumulative elapsed ms
      */
     public function __construct(
         private readonly array $findings,
@@ -33,6 +36,9 @@ final class Report
         private readonly int $durationMs = 0,
         private readonly int $baselined = 0,
         private readonly int $staleBaseline = 0,
+        private readonly array $timings = [],
+        private readonly int $cacheHits = 0,
+        private readonly int $cacheMisses = 0,
     ) {}
 
     /** @return list<Finding> */
@@ -82,6 +88,43 @@ final class Report
         return $this->staleBaseline;
     }
 
+    /** @return array<string, float> check name => cumulative elapsed ms (descending) */
+    public function timings(): array
+    {
+        return $this->timings;
+    }
+
+    public function cacheHits(): int
+    {
+        return $this->cacheHits;
+    }
+
+    public function cacheMisses(): int
+    {
+        return $this->cacheMisses;
+    }
+
+    public function profileText(int $limit = 15): string
+    {
+        $lines = [
+            '',
+            sprintf(
+                'Profile: %d ms total · %d checks · %d files · cache %d hits / %d misses',
+                $this->durationMs,
+                $this->checks,
+                $this->files,
+                $this->cacheHits,
+                $this->cacheMisses,
+            ),
+        ];
+        $top = array_slice($this->timings, 0, $limit, true);
+        foreach ($top as $name => $ms) {
+            $lines[] = sprintf('  %-34s %7.2f ms', $name, $ms);
+        }
+
+        return implode("\n", $lines);
+    }
+
     /** @return array<string, int> */
     public function counts(): array
     {
@@ -124,6 +167,16 @@ final class Report
         return (new GithubActionsFormatter())->format($this);
     }
 
+    public function markdown(): string
+    {
+        return (new MarkdownFormatter())->format($this);
+    }
+
+    public function junit(): string
+    {
+        return (new JunitFormatter())->format($this);
+    }
+
     public function text(): string
     {
         return (new TextFormatter())->format($this);
@@ -136,6 +189,8 @@ final class Report
             'json' => new JsonFormatter(),
             'sarif' => new SarifFormatter(),
             'github' => new GithubActionsFormatter(),
+            'markdown' => new MarkdownFormatter(),
+            'junit' => new JunitFormatter(),
             default => throw new InvalidArgumentException("Unsupported format: $name"),
         };
     }

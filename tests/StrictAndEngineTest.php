@@ -37,6 +37,10 @@ it('tracks 1-hop intra-method request taint across sinks and clears taint on san
         ."function good(\$request) {\n"
         ."    \$sort = match (\$request->input('sort')) { 'title' => 'title', default => 'created_at' };\n"
         ."    Post::orderBy(\$sort)->get();\n"
+        ."    \$dir = \$request->input('dir') === 'asc' ? 'asc' : 'desc';\n"
+        ."    \$query->orderByRaw(\"created_at {\$dir} nulls last\");\n"
+        ."    \$back = \$request->query('back');\n"
+        ."    \$r = is_string(\$back) && preg_match('~^/(?!/)[^\\s\\\\\\\\]*$~', \$back) === 1 ? redirect()->to(\$back) : to_route('home');\n"
         ."    \$file = basename(\$request->input('file'));\n"
         ."    file_get_contents('/tmp/' . \$file);\n"
         ."    \$col = \$request->input('col');\n"
@@ -54,6 +58,8 @@ it('tracks 1-hop intra-method request taint across sinks and clears taint on san
 
     expect(check(Database\DynamicSqlIdentifiers::class, ['app/C.php' => $sanitized]))->toBe([]);
     expect(check(Code\PathTraversal::class, ['app/C.php' => $sanitized]))->toBe([]);
+    expect(check(Code\OpenRedirect::class, ['app/C.php' => $sanitized]))->toBe([]);
+    expect(severities(check(Code\RawSql::class, ['app/C.php' => $sanitized])))->toBe(['low']);
 });
 
 it('elevates defense-in-depth findings, enables strict-only checks and enforces ignore reasons in --strict mode', function () {
@@ -169,4 +175,40 @@ it('restricts file scanning cleanly when explicit changed files (--diff/--staged
     expect($report->findings())->toHaveCount(1)
         ->and($report->findings()[0]->file)->toBe('app/Changed.php')
         ->and($report->skipped())->toContain('scoped-route-bindings');
+});
+
+it('enriches SARIF, JSON, Markdown and JUnit outputs with CWE/OWASP metadata and supports --explain and --profile', function () {
+    makeApp(['app/Http/C.php' => "<?php\nDB::select(\"SELECT * FROM users WHERE email = '\" . \$request->input('e') . \"'\");\n"]);
+
+    $report = (new Runner())->run(new Context(app()), ['raw-sql']);
+
+    $sarif = json_decode($report->sarif(), true);
+    $rule = $sarif['runs'][0]['tool']['driver']['rules'][0];
+    expect($rule['id'])->toBe('raw-sql')
+        ->and($rule['helpUri'])->toBe('https://cwe.mitre.org/data/definitions/89.html')
+        ->and($rule['properties']['tags'])->toContain('external/cwe/cwe-89', 'OWASP-A03:2021')
+        ->and($rule['properties']['security-severity'])->toBe('8.5');
+
+    $json = json_decode($report->json(), true);
+    expect($json['findings'][0]['cwe'])->toBe('CWE-89')
+        ->and($json['findings'][0]['owasp'])->toBe('A03:2021-Injection')
+        ->and($json['cache'])->toBe(['hits' => 0, 'misses' => 0]);
+
+    $md = $report->markdown();
+    expect($md)->toContain('## Laravel Security Check', '| Severity | Check | CWE | Location | Details |', '[CWE-89](https://cwe.mitre.org/data/definitions/89.html)');
+
+    $junit = $report->junit();
+    expect($junit)->toContain('<testsuite name="laravel-security-check"', 'classname="raw-sql"', 'HIGH (CWE-89)');
+
+    expect($report->timings())->toHaveKey('raw-sql')
+        ->and($report->profileText())->toContain('Profile:', 'raw-sql');
+
+    expect(Artisan::call('security:check', ['--explain' => 'raw-sql']))->toBe(0);
+    expect(Artisan::output())->toContain('CWE-89', 'A03:2021-Injection', 'Vulnerable example:', 'Safe fix:');
+
+    $this->artisan('security:check', ['--explain' => 'does-not-exist'])
+        ->assertExitCode(2);
+
+    expect(Artisan::call('security:check', ['--only' => 'raw-sql', '--format' => 'markdown', '--profile' => true]))->toBe(1);
+    expect(Artisan::output())->toContain('## Laravel Security Check', 'Profile:', 'raw-sql');
 });
