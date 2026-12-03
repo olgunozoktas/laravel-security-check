@@ -60,6 +60,9 @@ final class SecretsInCode extends BaseCheck
         }
         $tracked = @shell_exec('cd '.escapeshellarg($context->base()).' && git ls-files .env .env.local .env.production .env.staging .env.backup auth.json "*.pem" "*.key" "*.p12" "*.pfx" 2>/dev/null');
         foreach (array_filter(explode("\n", (string) $tracked)) as $env) {
+            if ($context->onlyFiles !== null && ! in_array($env, $context->onlyFiles, true)) {
+                continue;
+            }
             $out[] = $this->finding(
                 Severity::High,
                 "$env is committed to git: every secret in it is in the repository's history.",

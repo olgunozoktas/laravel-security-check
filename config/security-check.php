@@ -35,4 +35,7 @@ return [
         'resources/components',
         'resources/views',
     ],
+
+    // Content-hash cache path used when running with `--cache`.
+    'cache_path' => 'storage/framework/cache/security-check.json',
 ];

@@ -43,6 +43,16 @@ final class SecurityHeaders extends BaseCheck
                             $raw[$i] ?? $line,
                         );
                     }
+                    if (preg_match('/script-src[^;\n]*unsafe-inline/i', $line) === 1 && ! preg_match('/nonce-|sha(?:256|384|512)-|strict-dynamic/i', $line)) {
+                        $out[] = $this->finding(
+                            Severity::Medium,
+                            'Content-Security-Policy script-src allows \'unsafe-inline\' without a nonce/hash, letting any injected <script> tag execute.',
+                            'Use per-request CSP nonces (Vite::useCspNonce()) or hashes instead of \'unsafe-inline\'.',
+                            $file,
+                            $i + 1,
+                            $raw[$i] ?? $line,
+                        );
+                    }
                     if (preg_match('/default-src\s+\*/i', $line) === 1) {
                         $out[] = $this->finding(
                             Severity::Medium,
@@ -67,7 +77,7 @@ final class SecurityHeaders extends BaseCheck
             }
         }
 
-        if (! $foundAnyHeader && $context->production()) {
+        if (! $foundAnyHeader && ($context->production() || $context->strict)) {
             $out[] = $this->finding(
                 Severity::Low,
                 'No HTTP security headers (Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Strict-Transport-Security) were found in Laravel middleware or config.',

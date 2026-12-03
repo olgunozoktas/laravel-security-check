@@ -120,3 +120,14 @@ it('reports x-html (skipping DOMPurify), persisted secrets, and Alpine URL bindi
     ]);
     expect(check(Alpine\UrlBinding::class, ['resources/views/a.blade.php' => $urls]))->toBe([['low', 'resources/views/a.blade.php', 2]]);
 });
+
+it('checks Livewire update route throttling in --strict mode', function () {
+    makeApp(LIVEWIRE);
+    $check = app(Livewire\LivewireUpdateThrottle::class);
+    expect($check->applies(new Olgun\SecurityCheck\Context(app(), strict: false)))->toBeFalse();
+    expect(array_map(static fn ($f): string => $f->severity->value, $check->run(new Olgun\SecurityCheck\Context(app(), strict: true))))
+        ->toBe(['low']);
+
+    makeApp([...LIVEWIRE, 'routes/web.php' => "<?php\nLivewire::setUpdateRoute(fn (\$h) => Route::post('/livewire/update', \$h)->middleware(['web', 'throttle:120,1']));\n"]);
+    expect($check->run(new Olgun\SecurityCheck\Context(app(), strict: true)))->toBe([]);
+});

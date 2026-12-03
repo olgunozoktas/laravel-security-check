@@ -35,7 +35,7 @@ it('reports $guarded = [] as low, whole request or unguard() as medium, and skip
         'app/Models/Post.php' => "<?php\n// Never use \$guarded = []\nclass Post { protected \$guarded = []; }\n",
         'app/Http/C.php' => "<?php\n/* Do not run ->update(\$request->all()) */\n\$doc = 'Avoid \$guarded = [] and ->update(\$request->all())';\nPost::create(\$request->all());\nModel::unguard();\nPost::create(\$request->validated());\n",
     ];
-    expect(severities(check(Code\MassAssignment::class, $files)))->toBe(['low', 'medium', 'medium']);
+    expect(severities(check(Code\MassAssignment::class, $files)))->toBe(['medium', 'medium', 'low']);
 });
 
 it('reports state-changing routes without auth by risk, and skips guarded, public and framework routes', function () {
@@ -196,4 +196,80 @@ it('reports XXE entity resolution flags and accepts safe XML parsing', function 
     $good = "<?php\nsimplexml_load_string(\$xml, 'SimpleXMLElement', LIBXML_NONET);\n";
     expect(severities(check(Code\XxeInjection::class, ['app/A.php' => $bad])))->toBe(['high', 'high']);
     expect(check(Code\XxeInjection::class, ['app/A.php' => $good]))->toBe([]);
+});
+
+it('reports broadcast channels that unconditionally return true and accepts user checks', function () {
+    $bad = "<?php\nBroadcast::channel('orders.{id}', fn (\$user, \$id) => true);\n";
+    $good = "<?php\nBroadcast::channel('orders.{id}', fn (\$user, \$id) => (int) \$user->id === (int) \$id);\n";
+    expect(severities(check(Code\BroadcastChannels::class, ['routes/channels.php' => $bad])))->toBe(['high']);
+    expect(check(Code\BroadcastChannels::class, ['routes/channels.php' => $good]))->toBe([]);
+});
+
+it('reports session fixation on manual Auth::login/logout without regenerate/invalidate', function () {
+    $bad = "<?php\nAuth::login(\$user);\nAuth::logout();\n";
+    $good = "<?php\nAuth::login(\$user);\n\$request->session()->regenerate();\nAuth::logout();\n\$request->session()->invalidate();\n";
+    expect(severities(check(Code\SessionFixation::class, ['app/Http/Controllers/AuthController.php' => $bad])))->toBe(['medium', 'medium']);
+    expect(check(Code\SessionFixation::class, ['app/Http/Controllers/AuthController.php' => $good]))->toBe([]);
+});
+
+it('reports unscoped static Cache::remember keys when callbacks read auth()', function () {
+    $bad = "<?php\nCache::remember('dashboard', 60, fn () => auth()->user()->invoices);\n";
+    $good = "<?php\nCache::remember('dashboard:' . auth()->id(), 60, fn () => auth()->user()->invoices);\n";
+    expect(severities(check(Code\UnscopedCacheKey::class, ['app/Services/Dash.php' => $bad])))->toBe(['high']);
+    expect(check(Code\UnscopedCacheKey::class, ['app/Services/Dash.php' => $good]))->toBe([]);
+});
+
+it('reports secrets written to logs or visible Laravel Context::add()', function () {
+    $bad = "<?php\nLog::info('payload', \$request->all());\nLog::debug('pw', ['p' => \$password]);\nContext::add('api_token', \$tok);\n";
+    $good = "<?php\nLog::info('ok', ['id' => \$order->id]);\nContext::addHidden('api_token', \$tok);\n";
+    expect(severities(check(Code\SensitiveDataInLogs::class, ['app/Http/C.php' => $bad])))->toBe(['medium', 'medium', 'medium']);
+    expect(check(Code\SensitiveDataInLogs::class, ['app/Http/C.php' => $good]))->toBe([]);
+});
+
+it('reports queued jobs with sensitive properties missing ShouldBeEncrypted', function () {
+    $bad = "<?php\nclass SyncKey implements ShouldQueue {\n    public function __construct(public string \$apiSecret) {}\n}\n";
+    $good = "<?php\nclass SyncKey implements ShouldQueue, ShouldBeEncrypted {\n    public function __construct(public string \$apiSecret) {}\n}\n";
+    expect(severities(check(Code\UnencryptedSensitiveJob::class, ['app/Jobs/SyncKey.php' => $bad])))->toBe(['medium']);
+    expect(check(Code\UnencryptedSensitiveJob::class, ['app/Jobs/SyncKey.php' => $good]))->toBe([]);
+});
+
+it('reports non-expiring URL::signedRoute() for sensitive flows and accepts temporarySignedRoute()', function () {
+    $bad = "<?php\n\$u = URL::signedRoute('magic.login', ['user' => \$id]);\n";
+    $good = "<?php\n\$u = URL::temporarySignedRoute('magic.login', now()->addMinutes(15), ['user' => \$id]);\n";
+    expect(severities(check(Code\NonExpiringSignedUrl::class, ['app/Http/C.php' => $bad])))->toBe(['medium']);
+    expect(check(Code\NonExpiringSignedUrl::class, ['app/Http/C.php' => $good]))->toBe([]);
+});
+
+it('reports variable overwrite via extract() without EXTR_SKIP or 1-arg parse_str()', function () {
+    $bad = "<?php\nextract(\$request->all());\nparse_str(\$query);\n";
+    $good = "<?php\nextract(\$safe, EXTR_SKIP);\nparse_str(\$query, \$out);\nparse_str((string) parse_url(\$url, PHP_URL_QUERY), \$parsed);\n";
+    expect(severities(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Code\VariableOverwrite::class, ['app/Http/C.php' => $good]))->toBe([]);
+});
+
+it('reports SVG upload rules and ZipSlip extractTo() without path checks', function () {
+    expect(severities(check(Code\SvgUploadAllowed::class, ['app/Http/C.php' => "<?php\n\$r->validate(['logo' => 'mimes:png,svg']);\n"])))->toBe(['medium']);
+    expect(check(Code\SvgUploadAllowed::class, ['app/Http/C.php' => "<?php\n\$r->validate(['logo' => 'mimes:png,webp']);\nreturn response(\$svg)->header('Content-Type', 'image/svg+xml');\n"]))->toBe([]);
+
+    $badZip = "<?php\n\$zip = new ZipArchive();\n\$zip->extractTo(\$dest);\n";
+    $goodZip = "<?php\nfor (\$i=0; \$i<\$zip->numFiles; \$i++) { if (str_contains(\$zip->getNameIndex(\$i), '..')) abort(400); }\n\$zip->extractTo(\$dest);\n";
+    expect(severities(check(Code\ZipSlip::class, ['app/Services/Import.php' => $badZip])))->toBe(['high']);
+    expect(check(Code\ZipSlip::class, ['app/Services/Import.php' => $goodZip]))->toBe([]);
+});
+
+it('reports webhook routes whose controller has no signature verification', function () {
+    $dir = makeApp([
+        'app/Http/Controllers/UnsignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass UnsignedWebhookController { public function __invoke() { return 'ok'; } }\n",
+        'app/Http/Controllers/SignedWebhookController.php' => "<?php\nnamespace App\\Http\\Controllers;\nclass SignedWebhookController { public function __invoke() { return hash_equals('a', 'b'); } }\n",
+    ]);
+    require_once $dir.'/app/Http/Controllers/UnsignedWebhookController.php';
+    require_once $dir.'/app/Http/Controllers/SignedWebhookController.php';
+
+    Route::post('stripe/webhook', App\Http\Controllers\UnsignedWebhookController::class);
+    Route::post('github/webhook', App\Http\Controllers\SignedWebhookController::class);
+
+    $check = app(Code\WebhookSignature::class);
+    $found = $check->run(new Olgun\SecurityCheck\Context(app()));
+    expect(array_map(static fn ($f): string => $f->severity->value.':'.$f->file, $found))
+        ->toBe(['high:app/Http/Controllers/UnsignedWebhookController.php']);
 });

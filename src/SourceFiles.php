@@ -11,11 +11,8 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 /**
- * The app's own source files, read lazily with a bounded memory cache so scanning large repositories (1,500+ files)
- * stays well within PHP's default 128 MB memory limit.
- *
- * `vendor`, `node_modules`, `storage`, `.git`, `bootstrap/cache`, `public/build`, `dist`, `build` and bundler output
- * folders are skipped at any depth. Files over MAX_BYTES are skipped and counted.
+ * The app's own source files, read lazily with a bounded memory cache and single-file hot caches for lines and
+ * intra-method taint maps. Optionally restricts listing to an explicit `$onlyFiles` set (`--diff` / `--staged`).
  */
 final class SourceFiles
 {
@@ -57,7 +54,7 @@ final class SourceFiles
 
     private int $cacheBytes = 0;
 
-    /** Single-file hot line caches avoid retaining thousands of exploded line arrays in heap memory. */
+    /** Single-file hot caches keep peak memory low while the Visitor checks one file across all checks. */
     private ?string $lastRawFile = null;
 
     /** @var list<string> */
@@ -83,13 +80,22 @@ final class SourceFiles
     /** @var list<string> */
     private array $lastJsLines = [];
 
+    private ?string $lastTaintFile = null;
+
+    /** @var array<int, array<string, true>> */
+    private array $lastTaintMap = [];
+
     /** @var array<string, list<string>> */
     private array $lists = [];
 
     /** @var array<string, true> */
     private array $large = [];
 
-    public function __construct(private readonly string $base) {}
+    /** @param list<string>|null $onlyFiles when non-null, restricts list() to these relative paths (`--diff`/`--staged`) */
+    public function __construct(
+        private readonly string $base,
+        private readonly ?array $onlyFiles = null,
+    ) {}
 
     /**
      * Relative paths of the files under `$dirs` whose names end with one of `$suffixes`.
@@ -103,6 +109,10 @@ final class SourceFiles
         $key = implode(',', $dirs).'|'.implode(',', $suffixes).'|'.($skipMinified ? '1' : '0');
         if (isset($this->lists[$key])) {
             return $this->lists[$key];
+        }
+
+        if ($this->onlyFiles !== null) {
+            return $this->lists[$key] = $this->filterExplicitFiles($dirs, $suffixes, $skipMinified);
         }
 
         $out = [];
@@ -145,14 +155,7 @@ final class SourceFiles
                 if ($skipMinified && $this->hasSkipSuffix($relative)) {
                     continue;
                 }
-                $matched = false;
-                foreach ($suffixes as $suffix) {
-                    if (str_ends_with($relative, $suffix)) {
-                        $matched = true;
-                        break;
-                    }
-                }
-                if (! $matched) {
+                if (! $this->hasAnySuffix($relative, $suffixes)) {
                     continue;
                 }
                 if ($skipMinified && $this->looksMinified($relative, $file->getSize())) {
@@ -176,6 +179,14 @@ final class SourceFiles
         $this->remember($this->texts, $relative, $content);
 
         return $content;
+    }
+
+    /** Fast SHA-1 of a file on disk for ResultCache lookup without inflating memory. */
+    public function sha1(string $relative): string
+    {
+        $path = $this->base.'/'.$relative;
+
+        return is_file($path) ? (string) @sha1_file($path) : '';
     }
 
     /** @return list<string> */
@@ -216,6 +227,21 @@ final class SourceFiles
         $this->lastPhpFile = $relative;
 
         return $this->lastPhpLines = explode("\n", $this->phpText($relative));
+    }
+
+    /**
+     * Intra-method request taint map for a PHP file (single-file hot cache shared across checks in Visitor pass).
+     *
+     * @return array<int, array<string, true>>
+     */
+    public function phpTaint(string $relative): array
+    {
+        if ($this->lastTaintFile === $relative) {
+            return $this->lastTaintMap;
+        }
+        $this->lastTaintFile = $relative;
+
+        return $this->lastTaintMap = TaintTracker::taintMap($this->phpLines($relative));
     }
 
     /** PHP source with comments AND plain string literal interiors stripped (quotes and line numbers preserved). */
@@ -301,6 +327,18 @@ final class SourceFiles
     public function exists(string $relative): bool
     {
         return file_exists($this->base.'/'.$relative);
+    }
+
+    /** True when `--diff` / `--staged` narrowed the file set. */
+    public function isFiltered(): bool
+    {
+        return $this->onlyFiles !== null;
+    }
+
+    /** Mark a file as inspected (used on ResultCache hits so files_read stays honest). */
+    public function markSeen(string $relative): void
+    {
+        $this->seen[$relative] = true;
     }
 
     /** How many files were skipped as larger than MAX_BYTES. */
@@ -412,6 +450,73 @@ final class SourceFiles
         }
 
         return $hits;
+    }
+
+    /**
+     * @param  list<string>  $dirs
+     * @param  list<string>  $suffixes
+     * @return list<string>
+     */
+    private function filterExplicitFiles(array $dirs, array $suffixes, bool $skipMinified): array
+    {
+        $out = [];
+        foreach ($this->onlyFiles ?? [] as $relative) {
+            $full = $this->base.'/'.$relative;
+            if (! is_file($full) || $this->isSkippedPath($relative)) {
+                continue;
+            }
+            $underDir = false;
+            foreach ($dirs as $dir) {
+                if ($dir === '' || str_starts_with($relative, rtrim($dir, '/').'/')) {
+                    $underDir = true;
+                    break;
+                }
+            }
+            if (! $underDir || ! $this->hasAnySuffix($relative, $suffixes)) {
+                continue;
+            }
+            $size = (int) @filesize($full);
+            if ($size > self::MAX_BYTES) {
+                $this->large[$relative] = true;
+
+                continue;
+            }
+            if ($skipMinified && ($this->hasSkipSuffix($relative) || $this->looksMinified($relative, $size))) {
+                continue;
+            }
+            $out[] = $relative;
+        }
+        sort($out);
+
+        return array_values(array_unique($out));
+    }
+
+    private function isSkippedPath(string $relative): bool
+    {
+        foreach (self::SKIP_PREFIXES as $prefix) {
+            if (str_starts_with($relative, $prefix)) {
+                return true;
+            }
+        }
+        foreach (explode('/', $relative) as $segment) {
+            if (in_array($segment, self::SKIP_DIRS, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param list<string> $suffixes */
+    private function hasAnySuffix(string $relative, array $suffixes): bool
+    {
+        foreach ($suffixes as $suffix) {
+            if (str_ends_with($relative, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array<string, string> $pool */

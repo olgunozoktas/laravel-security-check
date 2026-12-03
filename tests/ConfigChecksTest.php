@@ -104,3 +104,16 @@ it('reports wildcard trusted proxies and accepts explicit CIDR lists', function 
     expect(severities(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: '*');\n"])))->toBe(['low']);
     expect(check(Config\TrustedProxies::class, ['bootstrap/app.php' => "<?php\n\$middleware->trustProxies(at: ['10.0.0.0/8']);\n"]))->toBe([]);
 });
+
+it('reports sensitive and general cookies excluded from EncryptCookies while skipping starter-kit UI cookies', function () {
+    $app = "<?php\n\$middleware->encryptCookies(except: ['auth_token', 'custom_pref', 'appearance', 'sidebar_state', 'theme']);\n";
+    expect(severities(check(Config\CookieEncryptionBypass::class, ['bootstrap/app.php' => $app])))->toBe(['high', 'low']);
+    expect(check(Config\CookieEncryptionBypass::class, ['bootstrap/app.php' => "<?php\n// clean\n"]))->toBe([]);
+});
+
+it('reports CSP script-src unsafe-inline without nonce/hash', function () {
+    $bad = "<?php\n\$r->headers->set('Content-Security-Policy', \"script-src 'self' 'unsafe-inline'\");\n";
+    $good = "<?php\n\$r->headers->set('Content-Security-Policy', \"script-src 'self' 'nonce-abc123' 'unsafe-inline'\");\n";
+    expect(severities(check(Config\SecurityHeaders::class, ['app/Http/Middleware/H.php' => $bad])))->toBe(['medium']);
+    expect(check(Config\SecurityHeaders::class, ['app/Http/Middleware/H.php' => $good]))->toBe([]);
+});

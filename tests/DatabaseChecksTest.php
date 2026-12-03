@@ -130,3 +130,39 @@ it('reports hardcoded/plaintext passwords and interpolated DB::unprepared in mig
         'database/seeders/AdminSeeder.php' => $safeSeeder,
     ]))->toBe([]);
 });
+
+it('reports nested parent-child routes missing scopeBindings() or using withoutScopedBindings()', function () {
+    Illuminate\Support\Facades\Route::get('teams/{team}/invoices/{invoice}', fn () => 1);
+    Illuminate\Support\Facades\Route::get('orgs/{org}/projects/{project}', fn () => 1)->withoutScopedBindings();
+    Illuminate\Support\Facades\Route::get('teams/{team}/posts/{post}', fn () => 1)->scopeBindings();
+    Illuminate\Support\Facades\Route::get('teams/{team}/posts/{post:slug}', fn () => 1);
+    // Routes where the second parameter is a scalar (not an Eloquent Model) are skipped.
+    Illuminate\Support\Facades\Route::get('workspaces/{workspace}/docs/{nodeType}', fn (Illuminate\Database\Eloquent\Model $workspace, string $nodeType) => 1)->withoutScopedBindings();
+
+    expect(severities(check(Database\ScopedRouteBindings::class)))->toBe(['low', 'medium']);
+});
+
+it('reports non-atomic balance/stock mutations outside DB::transaction() / lockForUpdate()', function () {
+    $bad = "<?php\n\$wallet->balance -= \$amount;\n\$wallet->save();\n";
+    $good = "<?php\nDB::transaction(function () use (\$id, \$amount) {\n    \$wallet = Wallet::whereKey(\$id)->lockForUpdate()->first();\n    \$wallet->balance -= \$amount;\n    \$wallet->save();\n});\n";
+    expect(severities(check(Database\AtomicBalanceMutation::class, ['app/Services/Pay.php' => $bad])))->toBe(['medium']);
+    expect(check(Database\AtomicBalanceMutation::class, ['app/Services/Pay.php' => $good]))->toBe([]);
+});
+
+it('reports CLI database commands passing passwords in arguments', function () {
+    $bad = "<?php\nexec(\"mysqldump -u root -p\$pass db > out.sql\");\nshell_exec(\"PGPASSWORD=\$pw pg_dump mydb\");\n";
+    $good = "<?php\nProcess::env(['MYSQL_PWD' => \$pass])->run(['mysqldump', '-u', 'backup', 'db']);\n";
+    expect(severities(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $bad])))->toBe(['high', 'high']);
+    expect(check(Database\CliDbPasswordExposure::class, ['app/Console/Backup.php' => $good]))->toBe([]);
+});
+
+it('checks Eloquent strict mode and enforceMorphMap only when --strict is active', function () {
+    makeApp(['app/Providers/AppServiceProvider.php' => "<?php\nclass AppServiceProvider { public function boot(): void {} }\n"]);
+    $check = app(Database\EloquentStrictMode::class);
+    expect($check->applies(new Olgun\SecurityCheck\Context(app(), strict: false)))->toBeFalse();
+    expect(array_map(static fn ($f): string => $f->severity->value, $check->run(new Olgun\SecurityCheck\Context(app(), strict: true))))
+        ->toBe(['low', 'low']);
+
+    makeApp(['app/Providers/AppServiceProvider.php' => "<?php\nModel::shouldBeStrict();\nRelation::enforceMorphMap(['user' => User::class]);\n"]);
+    expect($check->run(new Olgun\SecurityCheck\Context(app(), strict: true)))->toBe([]);
+});

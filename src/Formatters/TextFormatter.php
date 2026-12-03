@@ -27,6 +27,12 @@ final class TextFormatter implements ReportFormatter
         if ($report->suppressed() > 0) {
             $extra[] = sprintf('%d ignored', $report->suppressed());
         }
+        if ($report->baselined() > 0) {
+            $extra[] = sprintf('%d baselined', $report->baselined());
+        }
+        if ($report->staleBaseline() > 0) {
+            $extra[] = sprintf('%d stale baseline', $report->staleBaseline());
+        }
         if ($report->durationMs() > 0) {
             $extra[] = sprintf('%d ms', $report->durationMs());
         }

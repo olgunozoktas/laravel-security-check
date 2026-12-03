@@ -19,6 +19,11 @@ final class UnprotectedRoutes extends BaseCheck
 
     public function group(): string { return 'code'; }
 
+    public function appliesToDiff(array $changedFiles): bool
+    {
+        return self::anyPathPrefix($changedFiles, ['routes/', 'bootstrap/']);
+    }
+
     public function run(Context $context): array
     {
         $public = (array) $context->config('security-check.public_routes', []);

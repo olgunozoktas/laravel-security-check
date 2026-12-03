@@ -17,6 +17,8 @@ final class JsonFormatter implements ReportFormatter
             'files_read' => $report->filesRead(),
             'large_files_skipped' => $report->largeFilesSkipped(),
             'suppressed' => $report->suppressed(),
+            'baselined' => $report->baselined(),
+            'stale_baseline' => $report->staleBaseline(),
             'duration_ms' => $report->durationMs(),
             'skipped' => $report->skipped(),
             'counts' => $report->counts(),
