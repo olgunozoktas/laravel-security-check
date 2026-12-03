@@ -71,6 +71,10 @@ if ($options['staged'] || $options['diff'] !== '') {
         fwrite(STDERR, "security-check: unable to resolve changed files via git\n");
         exit(2);
     }
+    if ($onlyFiles === []) {
+        // Said on stderr, so --format=json/sarif stays valid. 0 changed files is no pass for unseen code.
+        fwrite(STDERR, "security-check: 0 files changed, so nothing was scanned (check the ref, or the checked-out branch)\n");
+    }
 }
 
 $context = new Olgun\SecurityCheck\Context($laravel, (bool) $options['offline'], (bool) $options['strict'], $onlyFiles);

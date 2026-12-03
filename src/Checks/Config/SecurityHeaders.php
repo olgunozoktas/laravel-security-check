@@ -22,10 +22,20 @@ final class SecurityHeaders extends BaseCheck
     public function run(Context $context): array
     {
         $out = [];
-        $files = $context->files->list(['app/Http/Middleware', 'bootstrap', 'config'], ['.php']);
+        $dirs = ['app/Http/Middleware', 'bootstrap', 'config'];
+        // listAll() for the evidence: under --diff a header set in an unchanged file still counts. The CSP findings
+        // stay on the scanned files (list()), so a diff scan reports only the changed files.
+        $scanned = array_flip($context->files->list($dirs, ['.php']));
         $foundAnyHeader = false;
 
-        foreach ($files as $file) {
+        foreach ($context->files->listAll($dirs, ['.php']) as $file) {
+            if (! isset($scanned[$file])) {
+                if (preg_match('/Content-Security-Policy|X-Frame-Options|X-Content-Type-Options|Strict-Transport-Security|Referrer-Policy/i', $context->files->phpText($file)) === 1) {
+                    $foundAnyHeader = true;
+                }
+
+                continue;
+            }
             $masked = $context->files->phpLines($file);
             $raw = $context->files->lines($file);
             foreach ($masked as $i => $line) {

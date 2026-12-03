@@ -56,7 +56,9 @@ Scan only the files changed in a pull request and annotate the PR diff inline in
   run: php artisan security:check --strict --offline --diff=origin/${{ github.base_ref }} --format=github
 ```
 
-Non-file checks (routes, config, dependencies, Livewire config) automatically skip via `BaseCheck::appliesToDiff()` when none of their watched paths changed in the diff.
+Non-file checks (routes, config, dependencies, Livewire config) automatically skip via `BaseCheck::appliesToDiff()` when none of their watched paths changed in the diff. A check that looks for a protection anywhere in the app (a login rate limiter, security headers, a throttled Livewire route) still reads the unchanged files for that protection, so a diff scan gives no false "missing" finding.
+
+With `--baseline`, a diff scan counts an entry as stale only when it read the entry's file. Read the stale count of a full scan to shrink the baseline. A diff with 0 changed files prints "0 files changed, so nothing was scanned" on stderr: check the ref and the checked-out branch.
 
 ---
 

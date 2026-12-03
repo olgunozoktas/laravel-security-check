@@ -27,7 +27,8 @@ final class LivewireUpdateThrottle extends LivewireCheck
             }
         }
 
-        foreach ($context->files->list(['routes', 'app/Providers', 'bootstrap'], ['.php']) as $file) {
+        // listAll(): under --diff the throttled update route may sit in an unchanged file.
+        foreach ($context->files->listAll(['routes', 'app/Providers', 'bootstrap'], ['.php']) as $file) {
             $text = $context->files->phpText($file);
             if (str_contains($text, 'setUpdateRoute') && str_contains($text, 'throttle')) {
                 return [];

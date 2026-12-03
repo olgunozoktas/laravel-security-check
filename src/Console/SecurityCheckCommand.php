@@ -57,6 +57,10 @@ final class SecurityCheckCommand extends Command
 
                 return 2;
             }
+            if ($onlyFiles === []) {
+                // Said on stderr, so --format=json/sarif stays valid. 0 changed files is no pass for unseen code.
+                $this->getOutput()->getErrorStyle()->writeln('<comment>0 files changed, so nothing was scanned (check the ref, or the checked-out branch).</comment>');
+            }
         }
 
         $context = new Context($this->laravel, $offline, $strict, $onlyFiles);

@@ -90,7 +90,7 @@ php artisan security:check --explain=no-direct-stripe-charge
 
 ## 3. Non-File Check Example (`BaseCheck`)
 
-For config, route, or runtime checks, extend `BaseCheck` and override `appliesToDiff()` so `--diff` / `--staged` runs skip the check unless relevant files changed:
+For config, route, or runtime checks, extend `BaseCheck` and override `appliesToDiff()` so `--diff` / `--staged` runs skip the check unless relevant files changed. When such a check looks for a protection anywhere in the app (a limiter, a header, a provider call), read the candidates with `$context->files->listAll()`, not `list()`: under `--diff`, `list()` holds only the changed files, so a protection in an unchanged file would not count.
 
 ```php
 <?php
