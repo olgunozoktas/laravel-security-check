@@ -67,7 +67,7 @@ final class MiddlewareNotRepeated extends LivewireCheck
 
         // Static fallback when running without livewire/livewire installed (e.g. unit fixtures).
         $found = [];
-        foreach ($context->files->list(['app/Providers'], ['.php']) as $file) {
+        foreach ($context->files->listAll(['app/Providers'], ['.php']) as $file) {
             $text = $context->files->phpText($file);
             if (! str_contains($text, 'addPersistentMiddleware')) {
                 continue;

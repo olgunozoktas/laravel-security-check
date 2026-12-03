@@ -82,7 +82,7 @@ php artisan security:check --strict --offline --baseline=security-baseline.json
 - Each entry hashes `check|file|normalized_snippet` with SHA-256.
 - **Line numbers are excluded**, so inserting or deleting lines above an existing finding does not break the baseline.
 - Identical findings repeated on multiple lines of the same file are tracked by `count`.
-- When you fix a baselined finding, the report surfaces `stale_baseline` (in text, JSON, and Markdown outputs) so you can regenerate and shrink the baseline over time.
+- When you fix a baselined finding, the report surfaces `stale_baseline` (in text, JSON, and Markdown outputs) so you can regenerate and shrink the baseline over time. A `--diff` / `--staged` scan counts only the entries of the files that it read, so use a full scan to find every stale entry.
 
 ---
 
