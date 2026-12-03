@@ -14,7 +14,7 @@ php artisan security:check --strict
 
 `--strict` makes three changes:
 
-### A. Elevates 16 defense-in-depth checks from `low` to `medium`
+### A. Elevates 17 defense-in-depth checks from `low` to `medium`
 
 With the default `--fail-on=medium`, these defense-in-depth findings fail CI when `--strict` is active:
 
@@ -30,6 +30,7 @@ With the default `--fail-on=medium`, these defense-in-depth findings fail CI whe
 - `sensitive-columns-exposure`
 - `sensitive-endpoint-throttle`
 - `subresource-integrity`
+- `trusted-hosts`
 - `trusted-proxies`
 - `unsafe-target-blank`
 - `unvalidated-uploads`

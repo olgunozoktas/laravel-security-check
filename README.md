@@ -13,7 +13,7 @@ Fast, zero-AI static & runtime security checks for **Laravel, PHP, Database, Liv
 
 ## Highlights
 
-- **100 calibrated checks** across 7 groups: `config` (13), `database` (11), `code` (36), `livewire` (15), `alpine` (4), `frontend` (18), and `dependencies` (3) — including Filament, Octane, Horizon/Telescope/Pulse, GraphQL, multi-tenancy, and backup storage security.
+- **104 calibrated checks** across 7 groups: `config` (14), `database` (11), `code` (39), `livewire` (15), `alpine` (4), `frontend` (18), and `dependencies` (3) — including Filament, Octane, Horizon/Telescope/Pulse, GraphQL, multi-tenancy, and backup storage security.
 - **Single-pass Visitor engine + `--cache`**: file checks share one hot scan pass per file with a bounded 16 MB memory cap, raw-text pre-filtering, one PHP tokenizer pass per file, one directory walk per root folder, the PCRE JIT turned on for the scan, and SHA-1 per-file `ResultCache` (`--cache`) for sub-second repeat runs. A cold scan of a 3,097-file app takes about 1.4 s (see [`docs/taint-and-architecture.md`](docs/taint-and-architecture.md)).
 - **1-hop intra-method taint tracking**: tracks variables assigned from HTTP request inputs across lines (`$url = $request->input('url'); Http::get($url);`) while clearing taint on `match`, `in_array`, `basename`, `realpath`, `(int)`, and `$request->validated()`.
 - **Comment & string-literal aware**: PHP `token_get_all` masking, Blade `{{-- ... --}}` stripping, and a JS/TS/JSX/Vue/Svelte lexer prevent false findings on comments and docs strings — and ensure commented-out authorization calls never silence real holes.
@@ -30,7 +30,7 @@ composer require --dev olgunozoktas/laravel-security-check
 ## Usage
 
 ```bash
-php artisan security:check                                       # run all 100 checks
+php artisan security:check                                       # run all 104 checks
 php artisan security:check --strict                              # strict mode + ignore-reason enforcement
 php artisan security:check --only=database,code --fail-on=high   # narrow by group or check name
 php artisan security:check --except=dependencies                 # exclude groups or checks
@@ -78,7 +78,7 @@ Browse the complete index at **[`docs/README.md`](docs/README.md)**:
 
 | Guide | Purpose |
 | --- | --- |
-| [`docs/strict-and-baselines.md`](docs/strict-and-baselines.md) | `--strict` mode (16 elevated checks, strict-only checks, ignore reasons), baseline workflow, stale entries, and `ignore-until` |
+| [`docs/strict-and-baselines.md`](docs/strict-and-baselines.md) | `--strict` mode (17 elevated checks, strict-only checks, ignore reasons), baseline workflow, stale entries, and `ignore-until` |
 | [`docs/ci-integration.md`](docs/ci-integration.md) | GitHub Actions SARIF 2.1.0, PR diff annotations, Markdown comments, JUnit XML (GitLab/Jenkins/CircleCI), and `--staged` hooks |
 | [`docs/taint-and-architecture.md`](docs/taint-and-architecture.md) | 1-hop taint tracking sources & sanitizers, Visitor + `ResultCache` design patterns, and measured benchmarks |
 | [`docs/writing-checks.md`](docs/writing-checks.md) | Write custom app checks in `app/SecurityChecks/` with `BaseFileCheck`, `SourceMasker`, `TaintTracker`, and Pest tests |
@@ -116,7 +116,7 @@ protected $guarded = [];
 <div dangerouslySetInnerHTML={{ __html: iconSvg }} />
 ```
 
-## The checks (100 total)
+## The checks (104 total)
 
 | Group | Check | CWE | What it finds |
 |---|---|---|---|
@@ -143,6 +143,7 @@ protected $guarded = [];
 | `code` | `open-redirect` | CWE-601 | Redirecting to request-supplied or 1-hop tainted URLs (`redirect()`, `redirect()->away()`, `header('Location: ...')`). |
 | `code` | `path-traversal` | CWE-22 | Filesystem or `Storage` read/write/delete/download paths derived from request input or 1-hop tainted variables without `basename()`/`realpath()`. The temporary path of an upload is not input; its client file name is. |
 | `code` | `raw-sql` | CWE-89 | Raw SQL (`DB::select`/`selectOne`/`scalar`/`raw`/`unprepared`, `*Raw`, `sprintf`, `PDO::query`/`exec`) built from interpolated, concatenated or 1-hop tainted variables. |
+| `code` | `regex-injection` | CWE-1333 | A `preg_*()` or `Str::match()` pattern built from request input or 1-hop tainted variables without `preg_quote()` (ReDoS, pattern injection). |
 | `code` | `secrets-in-code` | CWE-798 | Hardcoded live secrets (Stripe, AWS, private keys, GitHub, Slack, Google/Firebase, OpenAI, Anthropic, SendGrid, Mailgun, npm), remote DB URIs with passwords, or tracked `.env`/key files in git. |
 | `code` | `sensitive-data-in-logs` | CWE-532 | Logging raw `$request->all()`, headers, passwords, tokens or secrets, or attaching secret keys to visible `Context::add()`. |
 | `code` | `sensitive-endpoint-throttle` | CWE-307 | Password-reset, OTP verification, email verification notification, or magic-link POST endpoints missing `throttle` middleware or `RateLimiter`. |
@@ -153,11 +154,13 @@ protected $guarded = [];
 | `code` | `unescaped-blade` | CWE-79 | `{!! !!}` raw HTML output and `json_encode()` in Blade without `JSON_HEX_TAG`. Skips plain-text mail views (`mail/**/*-text.blade.php`, `mail/**/text/`) and output that no user controls (`csrf_field()`, `e()`, `nl2br(e())`, a literal `route()`/`url()`/`asset()`/`__()`, `$slot`, `$attributes`). |
 | `code` | `unprotected-routes` | CWE-862 | State-changing routes (`POST`, `PUT`, `PATCH`, `DELETE`) without `auth`, `signed`, `can` or role/permission middleware. |
 | `code` | `unsafe-deserialization` | CWE-502 | `unserialize()` without `['allowed_classes' => false]` or an explicit class list (also on the next lines), and dynamic `phar://` stream wrapper paths. |
+| `code` | `unsafe-markdown` | CWE-79 | `Str::markdown()`, `Str::inlineMarkdown()`, `str($x)->markdown()` or a CommonMark converter without `'html_input' => 'strip'` and `'allow_unsafe_links' => false` (the defaults keep raw HTML and `javascript:` links). In Blade only inside `{!! !!}`. Skips literal text, translations, files of the app and sanitized output. |
 | `code` | `unscoped-cache-key` | CWE-639 | `Cache::remember()` / `rememberForever()` / `flexible()` (also after `store()` or `tags()`) using a static literal key while reading `auth()`/`$request->user()` inside the callback (cross-user leak). |
 | `code` | `unvalidated-uploads` | CWE-434 | Uploaded files stored in a file with no MIME/type validation rule (`mimes`, `mimetypes`, `image`, `File::types`). |
 | `code` | `variable-overwrite` | CWE-621 | `extract()` without `EXTR_SKIP` and 1-argument `parse_str()` overwriting local PHP variables. |
 | `code` | `weak-authorization` | CWE-863 | `loginUsingId`/`onceUsingId` from request input, unconditional `Gate::before(fn () => true)`, and `withoutMiddleware()` stripping auth/CSRF. |
 | `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. Secret names are matched by whole word parts (`$resetToken`, `$pin`; not `$shipping`). |
+| `code` | `weak-password-rules` | CWE-521 | A new-password rule that accepts fewer than 8 characters: `min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, or a Livewire `#[Validate]` on `$password`. Skips login forms and rule lists with a `Password` rule object. |
 | `code` | `webhook-signature` | CWE-345 | Webhook POST/PUT/PATCH routes whose controller lacks webhook signature verification middleware or HMAC/SDK signature checks. |
 | `code` | `xxe-injection` | CWE-611 | External XML entity flags (`LIBXML_NOENT`, `LIBXML_DTDLOAD`, `libxml_disable_entity_loader(false)`). |
 | `code` | `zip-slip` | CWE-22 | `ZipArchive::extractTo()` without validating archive entry names against `..` directory traversal. |
@@ -170,9 +173,10 @@ protected $guarded = [];
 | `config` | `graphql-security` | CWE-400 | Lighthouse/GraphQL missing `max_query_depth` or `max_query_complexity`, introspection enabled in production/`--strict`, or GraphiQL enabled in production. |
 | `config` | `https-in-production` | CWE-319 | Plain `http://` `APP_URL` in production. |
 | `config` | `oauth-sanctum-wildcard` | CWE-601 | Wildcard domains in `sanctum.stateful` or wildcard / plain-HTTP production OAuth `services.*.redirect` URIs. |
-| `config` | `public-files` | CWE-538 | Sensitive files under `public/` (`.env*`, `.git`, dumps, `.sql`, `.sqlite`, `.bak`, `.log`, `.pem`, `.key`, `phpinfo.php`, `adminer.php`, `.DS_Store`). |
+| `config` | `public-files` | CWE-538 | Sensitive files under `public/` (`.env*`, `.git`, dumps, `.sql`, `.sqlite`, `.bak`, `.log`, `.pem`, `.key`, `phpinfo.php`, `adminer.php`, `.DS_Store`), and `public/hot` in production (scripts load from the Vite dev server). |
 | `config` | `security-headers` | CWE-693 | Unsafe CSP directives (`'unsafe-eval'`, `'unsafe-inline'` without nonce/hash in `script-src`, `default-src *`) and missing HTTP security headers in production or `--strict`. |
 | `config` | `session-cookies` | CWE-614 | `session.http_only = false`, `session.secure = false` in production, or `session.same_site = none/null`. |
+| `config` | `trusted-hosts` | CWE-640 | Password reset routes (or Fortify `resetPasswords`) without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`: the reset link takes its host from the request's Host header. |
 | `config` | `trusted-proxies` | CWE-348 | Wildcard trusted proxies (`trustProxies(at: '*')` / `$proxies = '*'`) allowing IP and Host header spoofing when directly reachable. |
 | `database` | `atomic-balance-mutation` | CWE-362 | Non-atomic read-modify-write on `balance`/`credits`/`wallet_balance`/`quota`/`stock`/`inventory` outside `DB::transaction()` / `lockForUpdate()`. |
 | `database` | `backup-storage-security` | CWE-200 | `config/backup.php` (`spatie/laravel-backup`) writing SQL dumps to a `public` disk or omitting archive encryption password in production/`--strict`. |
