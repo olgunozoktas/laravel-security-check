@@ -5,7 +5,7 @@ Priority: **P2** (a false Medium finding on safe code in most applications; not 
 GitHub Issue: [#33](https://github.com/olgunozoktas/laravel-security-check/issues/33)
 Tags: back-end, security
 Group: Code checks
-Need: measured 2026-12-03 23:19 UTC: a full `security:check` scan of one Laravel 13 application reported 1 `session-fixation` finding on a controller that calls `Auth::login($user)`; read by hand, it is false. Source fact: `Illuminate\Auth\SessionGuard::login()` calls `updateSession()`, which calls `$this->session->regenerate(true)` (laravel/framework v12.71.0, `src/Illuminate/Auth/SessionGuard.php`, `updateSession()`). `attempt()` and `loginUsingId()` call `login()`.
+Need: measured 2026-12-03 23:19 UTC: a full `security:check` scan of one Laravel 13 application reported 1 `session-fixation` finding on a controller that calls `Auth::login($user)`; read by hand, it is false. Source fact: `Illuminate\Auth\SessionGuard::login()` calls `updateSession()`, which calls `$this->session->regenerate(true)` (laravel/framework v12.71.0, `src/Illuminate/Auth/SessionGuard.php`, `updateSession()`). `attempt()` and `loginUsingId()` call `login()`. Measured again 2026-12-04 00:18 UTC with v0.4.1 in a second Laravel application: 1 Medium finding of the same shape, false.
 Size: S
 Status legend: `- [ ]` = to do, `- [x]` = implemented
 
