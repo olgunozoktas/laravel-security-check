@@ -1,0 +1,12 @@
+# Paths that `git archive` leaves out, so the zip that Composer installs holds only what runs the package.
+# A git clone and `composer install --prefer-source` still get every file.
+/.github            export-ignore
+/docs/backlog       export-ignore
+/docs/changes       export-ignore
+/tests              export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/AGENTS.md          export-ignore
+/CLAUDE.md          export-ignore
+/CONTRIBUTING.md    export-ignore
+/phpunit.xml        export-ignore

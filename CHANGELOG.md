@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The zip that Composer installs no longer holds `tests/`, `docs/backlog/`, `docs/changes/`, `.github/`, `phpunit.xml` and the agent files (`.gitattributes` `export-ignore`): 345 KB to about 243 KB. A git clone still has every file. The test samples (fake secrets, `eval(` calls) no longer reach an app's `vendor/` folder, where secret and malware scanners can report them.
+
 ### Security
 - `--diff` refuses a ref that starts with `-` and exits 2. Before, a ref such as `--output=<file>` went to `git diff` as an option (CWE-88), and git wrote the file list to that path.
 
