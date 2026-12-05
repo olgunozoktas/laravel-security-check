@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `unsafe-markdown` (code, CWE-79): `Str::markdown()`, `Str::inlineMarkdown()`, `str($x)->markdown()` or a CommonMark converter without `'html_input' => 'strip'` and `'allow_unsafe_links' => false`. High when the text comes from the request.
   - `regex-injection` (code, CWE-1333): a `preg_*()` or `Str::match()` pattern that holds request data without `preg_quote()`.
   - `trusted-hosts` (config, CWE-640, Low; Medium in `--strict`): password reset routes without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`.
+- `npm-audit` audits apps that use pnpm, Yarn or Bun: the lockfile chooses `pnpm audit --prod`, `yarn audit --groups dependencies` (Yarn 1), `yarn npm audit --environment production` (Yarn 2+) or `bun audit --production`. Before, only `package-lock.json` started an audit, and an app with another lockfile got no JavaScript advisory check and no Info line. A package with several advisories gives one finding with the highest severity.
 - `public-files` reports `public/hot` in production (Medium): `@vite` then loads every script from the Vite dev server.
 - **A Laravel Boost agent skill** (`resources/boost/skills/laravel-security-check/SKILL.md`): when to run `security:check`, the triage loop, inline ignores, baselines, `--diff`, CI output, config keys and the app's own checks. `tests/BoostSkillTest.php` keeps each option, config key, count and the example check of the skill true.
 
