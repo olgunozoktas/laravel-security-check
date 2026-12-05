@@ -128,7 +128,7 @@ protected $guarded = [];
 | `code` | `client-file-name` | CWE-22 | An upload stored under `getClientOriginalName()`: path traversal, `.php` extensions and filename collisions are client-controlled. |
 | `code` | `code-execution` | CWE-94 | Dynamic PHP code execution sinks: `eval()`, `create_function()`, `preg_replace` `/e`, request/taint-controlled `include`/`require`, `call_user_func` and `Blade::render`/`compileString`. |
 | `code` | `command-injection` | CWE-78 | Shell execution (`exec`, `shell_exec`, `system`, `passthru`, `popen`, `proc_open`, real tokenizer backticks, `Process::run` string commands) built from variables or tainted request inputs without argument arrays or `escapeshellarg()`. |
-| `code` | `csrf-exceptions` | CWE-352 | URIs excluded from CSRF verification (wildcards outside webhooks flagged as medium). |
+| `code` | `csrf-exceptions` | CWE-352 | URIs excluded from CSRF verification with `preventRequestForgery()`, `validateCsrfTokens()` or `$except` (wildcards outside webhooks flagged as medium). |
 | `code` | `debug-leftovers` | CWE-489 | `phpinfo()`, `xdebug_info()`, `dd()`, `dump()`, `var_dump()`, `ray()`, `@dd` and `@dump` left in application code or views. A method named `dump()` is not a call. |
 | `code` | `env-auth-bypass` | CWE-489 | Environment checks (`APP_ENV !== 'production'` or `app()->isLocal()`) bypassing auth, gates, middleware, or webhook signature verification. |
 | `code` | `env-outside-config` | CWE-1188 | `env()` outside `config/`: returns `null` after `php artisan config:cache`. |

@@ -55,6 +55,27 @@ it('lists CSRF exceptions, a wildcard as medium', function () {
     expect(severities(check(Code\CsrfExceptions::class, ['bootstrap/app.php' => $app])))->toBe(['low', 'medium']);
 });
 
+it('lists CSRF exceptions of preventRequestForgery and validateCsrfTokens, named or positional', function (string $call) {
+    $app = "<?php\n->withMiddleware(function (Middleware \$middleware) {\n    \$middleware->$call;\n})\n";
+    expect(check(Code\CsrfExceptions::class, ['bootstrap/app.php' => $app]))->toBe([
+        ['low', 'bootstrap/app.php', 3],
+        ['low', 'bootstrap/app.php', 3],
+    ]);
+})->with([
+    'preventRequestForgery named' => ["preventRequestForgery(except: ['logout', '/logout'])"],
+    'preventRequestForgery positional' => ["preventRequestForgery(['logout', '/logout'])"],
+    'preventRequestForgery after originOnly' => ["preventRequestForgery(originOnly: true, except: ['logout', '/logout'])"],
+    'validateCsrfTokens named' => ["validateCsrfTokens(except: ['logout', '/logout'])"],
+    'validateCsrfTokens positional' => ["validateCsrfTokens(['logout', '/logout'])"],
+]);
+
+it('finds no CSRF exception in preventRequestForgery without a list or in a comment', function () {
+    $app = "<?php\n\$middleware->preventRequestForgery(originOnly: true);\n"
+        ."// \$middleware->preventRequestForgery(except: ['logout']);\n"
+        ."/* \$middleware->validateCsrfTokens(['logout']); */\n";
+    expect(check(Code\CsrfExceptions::class, ['bootstrap/app.php' => $app]))->toBe([]);
+});
+
 it('reports a POST /login with no rate limit, and accepts throttle or RateLimiter', function () {
     Route::post('login', fn () => 1);
     expect(severities(check(Code\LoginThrottle::class)))->toBe(['medium']);
