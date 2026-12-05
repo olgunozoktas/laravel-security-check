@@ -67,11 +67,16 @@ function fakeAuditTool(array $files, string $name, string $answer, int $exit = 0
     @mkdir($bin, 0777, true);
     file_put_contents("$bin/$name", "#!/bin/sh\nprintf '%s ' \"\$@\" > \"$bin/$name.args\"\n"
         ."printf '%s %s %s %s %s %s' \"\$YARN_IGNORE_PATH\" \"\$COREPACK_ENABLE_AUTO_PIN\" \"\$COREPACK_ENABLE_STRICT\" \"\$COREPACK_ENABLE_DOWNLOAD_PROMPT\" \"\$COREPACK_ENV_FILE\" \"\$npm_config_manage_package_manager_versions\" > \"$bin/$name.env\"\n"
+        ."printf '%s|%s' \"\$npm_config_workspaces\" \"\$NPM_CONFIG_WORKSPACE_DIR\" > \"$bin/$name.root\"\n"
         ."pwd > \"$bin/$name.pwd\"; /bin/ls -A > \"$bin/$name.ls\"; /bin/cat package.json > \"$bin/$name.manifest\"\n"
         ."/bin/cat <<'ANSWER'\n$answer\nANSWER\nexit $exit\n");
     chmod("$bin/$name", 0755);
     // The unsafe values in the parent environment: the check must set its own.
-    $unsafe = ['PATH' => $bin, 'YARN_IGNORE_PATH' => '0', 'COREPACK_ENABLE_AUTO_PIN' => '1', 'COREPACK_ENABLE_STRICT' => '1', 'COREPACK_ENABLE_DOWNLOAD_PROMPT' => '1', 'COREPACK_ENV_FILE' => '.corepack.env', 'npm_config_manage_package_manager_versions' => 'true'];
+    // The audit folder goes below a cache folder beside the app (a user-only parent), never in the app.
+    $cache = "$base-cache";
+    @mkdir($cache, 0700);
+    test()->beforeApplicationDestroyed(static fn () => removeDir($cache));
+    $unsafe = ['PATH' => $bin, 'XDG_CACHE_HOME' => $cache, 'YARN_IGNORE_PATH' => '0', 'COREPACK_ENABLE_AUTO_PIN' => '1', 'COREPACK_ENABLE_STRICT' => '1', 'COREPACK_ENABLE_DOWNLOAD_PROMPT' => '1', 'COREPACK_ENV_FILE' => '.corepack.env', 'npm_config_manage_package_manager_versions' => 'true'];
     if (! str_contains((string) getenv('PATH'), '/.fake-bin')) {
         // Symfony Process reads getenv(), $_SERVER and $_ENV: set and restore all three.
         $saved = array_map(static fn (string $k): array => [getenv($k), $_SERVER[$k] ?? null, $_ENV[$k] ?? null], array_combine(array_keys($unsafe), array_keys($unsafe)));
@@ -220,7 +225,7 @@ it('runs the audit in a new folder with only the lockfile and the dependency fie
 
     expect(severities(array_map(static fn (array $f): array => [$f[0]], auditFindings())))->toBe(['high', 'medium']);
     $folder = trim(file_get_contents("$base/.fake-bin/yarn.pwd"));
-    expect($folder)->not->toStartWith(realpath($base))->toContain('laravel-security-check-audit-');
+    expect($folder)->not->toStartWith(realpath($base).'/')->toStartWith(realpath("$base-cache").'/laravel-security-check/laravel-security-check-audit-');
     expect(is_dir($folder))->toBeFalse();
     expect(file_get_contents("$base/.fake-bin/yarn.ls"))->toBe("package.json\nyarn.lock\n");
     expect(json_decode(file_get_contents("$base/.fake-bin/yarn.manifest"), true))->toBe([
@@ -238,3 +243,55 @@ it('runs the audit with a registry packageManager version and other Yarn setting
     expect(severities(array_map(static fn (array $f): array => [$f[0]], auditFindings())))->toBe(['high', 'medium']);
     expect(file_get_contents("$base/.fake-bin/yarn.args"))->toBe('npm audit --environment production --json ');
 });
+
+it('makes the audit folder the npm and pnpm project root, so no parent folder setting is read', function (string $lockfile, string $tool, string $root) {
+    $base = fakeAuditTool([$lockfile => ''], $tool, '{}');
+    auditFindings();
+    $folder = trim(file_get_contents("$base/.fake-bin/$tool.pwd"));
+    expect(file_get_contents("$base/.fake-bin/$tool.root"))->toBe(str_replace('FOLDER', $folder, $root));
+})->with([
+    'npm' => ['package-lock.json', 'npm', 'false|'],
+    'pnpm' => ['pnpm-lock.yaml', 'pnpm', '|FOLDER'],
+    'yarn' => ['yarn.lock', 'yarn', '|'],
+]);
+
+it('makes the audit folder only below a parent that no group or other user can write', function () {
+    $base = makeApp(['pnpm-lock.yaml' => "lockfileVersion: '9.0'\n"]);
+    $open = "$base-open";
+    $inner = "$open/inner";
+    @mkdir($inner, 0700, true);
+    chmod($open, 0777);
+    test()->beforeApplicationDestroyed(static fn () => removeDir($open));
+
+    expect(Dependencies\AuditFolder::create($base, 'pnpm-lock.yaml', [], [$open, $inner]))->toBeNull();
+    expect(glob("$open/laravel-security-check-audit-*") ?: [])->toBe([]);
+    expect(glob("$inner/laravel-security-check-audit-*") ?: [])->toBe([]);
+
+    $private = "$base-private";
+    mkdir($private, 0700);
+    test()->beforeApplicationDestroyed(static fn () => removeDir($private));
+    $folder = Dependencies\AuditFolder::create($base, 'pnpm-lock.yaml', [], [$open, $private]);
+    expect($folder)->toStartWith(realpath($private).'/laravel-security-check-audit-');
+    expect(file_get_contents("$folder/pnpm-lock.yaml"))->toBe("lockfileVersion: '9.0'\n");
+    Dependencies\AuditFolder::remove($folder);
+    expect(is_dir($folder))->toBeFalse();
+});
+
+it('does not run an audit when the lockfile is a link, not a regular file or too large', function (string $kind, string $reason) {
+    $base = fakeAuditTool(['package.json' => '{}', 'outside.txt' => "secret\n"], 'pnpm', PNPM_AUDIT, 1);
+    match ($kind) {
+        'link' => symlink("$base/outside.txt", "$base/pnpm-lock.yaml"),
+        'folder' => mkdir("$base/pnpm-lock.yaml"),
+        'large' => (static function () use ($base): void {
+            $h = fopen("$base/pnpm-lock.yaml", 'w');
+            ftruncate($h, Dependencies\AuditFolder::MAX_LOCKFILE_BYTES + 1);
+            fclose($h);
+        })(),
+    };
+    expect(auditFindings())->toBe([['info', 'pnpm-lock.yaml', "pnpm audit did not run: $reason."]]);
+    expect(file_exists("$base/.fake-bin/pnpm.args"))->toBeFalse();
+})->with([
+    'symbolic link' => ['link', 'the lockfile is a symbolic link'],
+    'folder' => ['folder', 'the lockfile is not a regular file'],
+    'over the size cap' => ['large', 'the lockfile is larger than 50 MB'],
+]);

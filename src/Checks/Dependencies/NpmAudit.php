@@ -70,12 +70,16 @@ final class NpmAudit extends BaseCheck
         if ($binary === '') {
             return [$this->finding(Severity::Info, "$tool audit did not run: $tool is not on the PATH.", "Install $tool, or run $command in CI.", $lockfile)];
         }
+        $problem = AuditFolder::lockfileProblem($context->base().'/'.$lockfile);
+        if ($problem !== null) {
+            return [$this->finding(Severity::Info, "$tool audit did not run: $problem.", "Run $command yourself in a repository that you trust, or in CI.", $lockfile)];
+        }
         $folder = AuditFolder::create($context->base(), $lockfile, $manifest);
         if ($folder === null) {
-            return [$this->finding(Severity::Info, "$tool audit did not run: no audit folder could be made in the system temp folder.", "Run $command in CI.", $lockfile)];
+            return [$this->finding(Severity::Info, "$tool audit did not run: no audit folder could be made where only this user can write (the cache folder or a private temp folder).", 'Set XDG_CACHE_HOME to a folder that only this user can write, or run '.$command.' in CI.', $lockfile)];
         }
         try {
-            $result = Process::path($folder)->timeout(90)->env(self::SAFE_ENV)->run([$binary, ...$args]);
+            $result = Process::path($folder)->timeout(90)->env(self::SAFE_ENV + $this->rootEnv($tool, $folder))->run([$binary, ...$args]);
         } finally {
             AuditFolder::remove($folder);
         }
@@ -108,6 +112,21 @@ final class NpmAudit extends BaseCheck
         }
 
         return $out;
+    }
+
+    /**
+     * The audit folder is the project root: npm and pnpm do not look in the parent folders for a workspace root (a
+     * `package.json` with `workspaces`, a `pnpm-workspace.yaml`) and its settings.
+     *
+     * @return array<string, string>
+     */
+    private function rootEnv(string $tool, string $folder): array
+    {
+        return match ($tool) {
+            'npm' => ['npm_config_workspaces' => 'false'],
+            'pnpm' => ['NPM_CONFIG_WORKSPACE_DIR' => $folder],
+            default => [],
+        };
     }
 
     /**
