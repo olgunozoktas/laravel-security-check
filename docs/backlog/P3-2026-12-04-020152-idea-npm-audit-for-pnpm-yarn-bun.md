@@ -3,7 +3,8 @@
 Created: 2026-12-04 02:01:52
 Priority: **P3** (a skipped check, with no message)
 GitHub Issue: [#26](https://github.com/olgunozoktas/laravel-security-check/issues/26)
-Tags: back-end, security, idea
+Tags: back-end, security, idea, go
+Approved: 2026-12-05 (the owner's go)
 Group: Dependency checks
 Need: measured 2026-12-04 02:00: `grep -n "exists('package-lock.json')" src/Checks/Dependencies/NpmAudit.php` gives line 21: `npm-audit` applies only when `package-lock.json` exists. An application with only `pnpm-lock.yaml`, `yarn.lock` or `bun.lock` gets no JavaScript advisory check and no Info line that says so. 0 of 5 local Laravel applications use another lockfile now (2 have no lockfile), so the need is for other users of the package.
 Size: S

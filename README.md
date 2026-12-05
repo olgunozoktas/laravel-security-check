@@ -146,8 +146,8 @@ protected $guarded = [];
 | `code` | `regex-injection` | CWE-1333 | A `preg_*()` or `Str::match()` pattern built from request input or 1-hop tainted variables without `preg_quote()` (ReDoS, pattern injection). |
 | `code` | `secrets-in-code` | CWE-798 | Hardcoded live secrets (Stripe, AWS, private keys, GitHub, Slack, Google/Firebase, OpenAI, Anthropic, SendGrid, Mailgun, npm), remote DB URIs with passwords, or tracked `.env`/key files in git. |
 | `code` | `sensitive-data-in-logs` | CWE-532 | Logging raw `$request->all()`, headers, passwords, tokens or secrets, or attaching secret keys to visible `Context::add()`. |
-| `code` | `sensitive-endpoint-throttle` | CWE-307 | Password-reset, OTP verification, email verification notification, or magic-link POST endpoints missing `throttle` middleware or `RateLimiter`. |
-| `code` | `session-fixation` | CWE-384 | Manual `Auth::login()`/`attempt()` without `session()->regenerate()` or `Auth::logout()` without `session()->invalidate()` (or `flush()` + `regenerate()`). A form request that logs in is checked against the controller or action that type-hints it. |
+| `code` | `sensitive-endpoint-throttle` | CWE-307 | Password-reset, OTP verification, email verification notification, or magic-link POST endpoints missing `throttle` middleware or `RateLimiter` (in the controller or the route closure). A closure that only aborts (`fn () => abort(404)`) passes. |
+| `code` | `session-fixation` | CWE-384 | `Auth::logout()` without `session()->invalidate()` (or `flush()` + `regenerate()`). In `--strict` mode only, a Low hint for `Auth::login()`/`attempt()`/`loginUsingId()` without `session()->regenerate()` (Laravel's session guard already regenerates the session at login); a form request that logs in is checked against the controller or action that type-hints it. |
 | `code` | `ssrf-request` | CWE-918 | Outbound HTTP requests (`Http::*`, `curl_init`, Guzzle `->request`) made to request-supplied or 1-hop tainted URLs. |
 | `code` | `svg-upload-allowed` | CWE-434 | Upload validation rules (`mimes:`, `mimetypes:`, `extensions:`, `File::types`) explicitly permitting SVG files (stored XSS risk). |
 | `code` | `unencrypted-sensitive-job` | CWE-312 | Queued `ShouldQueue` jobs holding password/token/secret/card/SSN properties without implementing `ShouldBeEncrypted`. |
@@ -159,13 +159,13 @@ protected $guarded = [];
 | `code` | `unvalidated-uploads` | CWE-434 | Uploaded files stored in a file with no MIME/type validation rule (`mimes`, `mimetypes`, `image`, `File::types`). |
 | `code` | `variable-overwrite` | CWE-621 | `extract()` without `EXTR_SKIP` and 1-argument `parse_str()` overwriting local PHP variables. |
 | `code` | `weak-authorization` | CWE-863 | `loginUsingId`/`onceUsingId` from request input, unconditional `Gate::before(fn () => true)`, and `withoutMiddleware()` stripping auth/CSRF. |
-| `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. Secret names are matched by whole word parts (`$resetToken`, `$pin`; not `$shipping`). |
+| `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. Secret names are matched by whole word parts (`$resetToken`, `$pin`; not `$shipping`; a version nonce such as `versionNonce` is not a secret). |
 | `code` | `weak-password-rules` | CWE-521 | A new-password rule that accepts fewer than 8 characters: `min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, or a Livewire `#[Validate]` on `$password`. Skips login forms and rule lists with a `Password` rule object. |
 | `code` | `webhook-signature` | CWE-345 | Webhook POST/PUT/PATCH routes whose controller lacks webhook signature verification middleware or HMAC/SDK signature checks. |
 | `code` | `xxe-injection` | CWE-611 | External XML entity flags (`LIBXML_NOENT`, `LIBXML_DTDLOAD`, `libxml_disable_entity_loader(false)`). |
 | `code` | `zip-slip` | CWE-22 | `ZipArchive::extractTo()` without validating archive entry names against `..` directory traversal. |
 | `config` | `app-key` | CWE-321 | Empty `APP_KEY`, or a key of the wrong length for `app.cipher` (16 bytes for AES-128, 32 for AES-256). |
-| `config` | `auth-config` | CWE-916 | Weak `app.cipher`, low bcrypt rounds (`< 10`), unthrottled password reset brokers, non-expiring Sanctum tokens, and private `local` disk rooted under `public/`. |
+| `config` | `auth-config` | CWE-916 | Weak `app.cipher`, low bcrypt rounds (`< 10`; not in the `testing` environment), unthrottled password reset brokers, non-expiring Sanctum tokens, and private `local` disk rooted under `public/`. |
 | `config` | `cookie-encryption-bypass` | CWE-315 | Cookies excluded from `EncryptCookies` (`encryptCookies(except: [...])`), high severity for auth/session/token/secret cookie names; skips standard UI preference cookies. |
 | `config` | `cors` | CWE-942 | Wildcard CORS origins (`*` or `.*` pattern), high severity when `supports_credentials` is enabled. |
 | `config` | `debug-mode` | CWE-215 | `APP_DEBUG=true` outside `local` and `testing`. |
@@ -183,7 +183,7 @@ protected $guarded = [];
 | `database` | `cli-db-password-exposure` | CWE-214 | Passing database passwords on `mysqldump`/`mysql`/`pg_dump`/`psql` command lines (`-p`, `--password`, `PGPASSWORD` env prefix) visible in `ps aux`. |
 | `database` | `database-config-hardening` | CWE-16 | Empty production DB passwords, root/postgres/sa superusers, `PDO::ATTR_EMULATE_PREPARES`, `MYSQL_ATTR_MULTI_STATEMENTS`, `MYSQL_ATTR_LOCAL_INFILE`, disabled MySQL `strict` mode, unencrypted remote production connections, and SQLite files inside `public/`. |
 | `database` | `destructive-migrations` | CWE-798 | Hardcoded weak or plaintext passwords in production migrations/seeders and interpolated `DB::unprepared()` in migrations. |
-| `database` | `dynamic-sql-identifiers` | CWE-89 | Request input, 1-hop tainted variables or unvalidated Livewire properties passed as SQL column names, table names, JSON paths or sort directions. |
+| `database` | `dynamic-sql-identifiers` | CWE-89 | Request input, 1-hop tainted variables or unvalidated Livewire properties passed as SQL column names, table names, JSON paths or sort directions. A Livewire property counts only when the browser can set it (public, not `readonly`, not `#[Locked]`). |
 | `database` | `eloquent-strict-mode` | CWE-915 | Strict mode (`--strict`): verifies `Model::shouldBeStrict()`/`preventSilentlyDiscardingAttributes()` and `Relation::enforceMorphMap()` in `app/Providers/`. |
 | `database` | `multi-tenancy-bypass` | CWE-639 | Raw `DB::table()` queries in multi-tenant apps bypassing Eloquent global tenant scopes without an explicit tenant/workspace/team filter. |
 | `database` | `scoped-route-bindings` | CWE-639 | Nested parent/child Eloquent model routes missing `->scopeBindings()` or explicitly calling `->withoutScopedBindings()`. |

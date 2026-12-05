@@ -16,6 +16,12 @@ final class WeakCryptography extends BaseFileCheck
     private const SECRET_WORDS = ['password', 'passwd', 'pwd', 'token', 'secret', 'api key', 'otp', 'pin', 'pincode', 'passcode',
         'nonce', 'salt', 'reset code', 'verify code', 'verification code', 'session id', 'csrf', 'auth code', 'recovery', 'signature', 'hmac'];
 
+    /**
+     * Word pairs that make a secret word harmless: a version nonce (`versionNonce`) only orders the edits of a drawing
+     * or a document, so a predictable value is safe. Each pair is matched by whole word parts (SecretName::parts()).
+     */
+    private const NOT_SECRET = [['version', 'nonce']];
+
     /** Name words of a value that a loose == must never compare. */
     private const COMPARE_WORDS = ['password', 'passwd', 'token', 'secret', 'signature', 'hmac', 'digest', 'otp', 'api key'];
 
@@ -61,7 +67,7 @@ final class WeakCryptography extends BaseFileCheck
             }
             if ($open['weak-random'] && preg_match('/(?<![\w>:$])(?:rand|mt_rand|srand|mt_srand|uniqid|str_shuffle|array_rand)\s*\(/', $line) === 1
                 && preg_match_all('/\$(\w+)|[\'"](\w+)[\'"]/', $line, $names) > 0
-                && SecretName::any(array_filter([...$names[1], ...$names[2]]), self::SECRET_WORDS)) {
+                && SecretName::any(self::withoutNotSecret(array_filter([...$names[1], ...$names[2]])), self::SECRET_WORDS)) {
                 $out[] = $this->finding(Severity::High, 'A predictable non-cryptographic RNG (rand/mt_rand/uniqid/str_shuffle) is used for a security-sensitive token, secret or code.', 'Use random_bytes(), random_int(), Str::random() or Str::uuid().', $file, $ln, $code);
             }
             if ($open['weak-cipher'] && preg_match('/(?<![\w>:$])openssl_encrypt\s*\([^;]*[\'"](?:[^\'"]*-ecb|des(?:-[a-z0-9]+)?|rc4(?:-[a-z0-9]+)?|bf-[a-z0-9]+)[\'"]/i', $line) === 1) {
@@ -78,5 +84,20 @@ final class WeakCryptography extends BaseFileCheck
         }
 
         return $out;
+    }
+
+    /** @param array<string> $names @return list<string> the names whose word parts hold no NOT_SECRET pair */
+    private static function withoutNotSecret(array $names): array
+    {
+        return array_values(array_filter($names, static function (string $name): bool {
+            $parts = SecretName::parts($name);
+            foreach (self::NOT_SECRET as $pair) {
+                if (array_diff($pair, $parts) === []) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
     }
 }

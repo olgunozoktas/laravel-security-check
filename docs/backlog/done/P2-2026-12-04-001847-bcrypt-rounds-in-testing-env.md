@@ -3,7 +3,9 @@
 Created: 2026-12-04 00:18:47
 Priority: **P2** (a false Medium finding whenever the scan runs with APP_ENV=testing; not P1, because the finding is noise, not a missed risk)
 GitHub Issue: [#36](https://github.com/olgunozoktas/laravel-security-check/issues/36)
-Tags: back-end, security
+Done: 2026-12-05 — fixed with tests on branch `fix/five-false-findings` (PR to `dev`); ships in v0.4.2
+Tags: back-end, security, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-04 00:18 UTC: a `security:check` scan of one Laravel application, run in the `testing` environment, reported the Medium `auth-config` finding "hashing.bcrypt.rounds is 4"; the value 4 comes from `<env name="BCRYPT_ROUNDS" value="4"/>` in `phpunit.xml`, which the Laravel application skeleton ships; read by hand, it is false for the live environment. Source: `AuthConfig::run()` reads `$context->config('hashing.bcrypt.rounds')` with no environment test.
 Size: S
@@ -31,14 +33,14 @@ So a scan that runs with `APP_ENV=testing` (inside a test, in CI with the test e
 
 ## Items
 
-- [ ] **Skip the rounds rule when `$context->environment() === 'testing'`** in `AuthConfig::run()`. Keep it in every
+- [x] **Skip the rounds rule when `$context->environment() === 'testing'`** in `AuthConfig::run()`. Keep it in every
   other environment, also `local`.
-- [ ] **Keep the existing test true:** the package's Testbench app runs as `testing`, so the test that expects the
+- [x] **Keep the existing test true:** the package's Testbench app runs as `testing`, so the test that expects the
   rounds finding must set another environment first (`app()['env'] = 'local'`, and back after), or the test must
   build the Context with a fake environment if the Context supports one.
-- [ ] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "auth-config: the bcrypt rounds rule no longer reports
+- [x] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "auth-config: the bcrypt rounds rule no longer reports
   the testing environment's value (Laravel's phpunit.xml sets BCRYPT_ROUNDS=4)."
-- [ ] **Add a test in `tests/ConfigChecksTest.php`:** with the environment `testing` and `hashing.bcrypt.rounds = 4`,
+- [x] **Add a test in `tests/ConfigChecksTest.php`:** with the environment `testing` and `hashing.bcrypt.rounds = 4`,
   `AuthConfig` gives no rounds finding; with `local` and 4, it gives one Medium finding.
 
 ## Acceptance

@@ -3,7 +3,9 @@
 Created: 2026-12-04 00:06:22
 Priority: **P2** (a false Medium finding on safe code in most applications; not P1, because the finding is noise, not a missed risk)
 GitHub Issue: [#33](https://github.com/olgunozoktas/laravel-security-check/issues/33)
-Tags: back-end, security
+Done: 2026-12-05 — fixed with tests on branch `fix/five-false-findings` (PR to `dev`); ships in v0.4.2
+Tags: back-end, security, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-03 23:19 UTC: a full `security:check` scan of one Laravel 13 application reported 1 `session-fixation` finding on a controller that calls `Auth::login($user)`; read by hand, it is false. Source fact: `Illuminate\Auth\SessionGuard::login()` calls `updateSession()`, which calls `$this->session->regenerate(true)` (laravel/framework v12.71.0, `src/Illuminate/Auth/SessionGuard.php`, `updateSession()`). `attempt()` and `loginUsingId()` call `login()`. Measured again 2026-12-04 00:18 UTC with v0.4.1 in a second Laravel application: 1 Medium finding of the same shape, false.
 Size: S
@@ -44,19 +46,19 @@ defense in depth, not a fix for a hole. The package can keep it as a `--strict` 
 
 ## Items
 
-- [ ] **Change the login half in `src/Checks/Code/SessionFixation.php::checkFile()`:** report `login`, `loginUsingId`
+- [x] **Change the login half in `src/Checks/Code/SessionFixation.php::checkFile()`:** report `login`, `loginUsingId`
   and `attempt` with no `regenerate()` only when `$context->strict` is true, at `Severity::Low`. Change the message to
   "Laravel's session guard regenerates the session at login; an explicit session()->regenerate() is defense in depth
   for a custom stateful guard." Keep the logout half as it is (Medium, default mode).
-- [ ] **Change `runGlobal()` in the same way:** a form request that logs the user in gives a finding only in `--strict`
+- [x] **Change `runGlobal()` in the same way:** a form request that logs the user in gives a finding only in `--strict`
   mode, at `Severity::Low`, with the same message.
-- [ ] **Update the class docblock and the `session-fixation` entry in `src/SecurityStandards.php`:** the `bad` example
+- [x] **Update the class docblock and the `session-fixation` entry in `src/SecurityStandards.php`:** the `bad` example
   is `Auth::logout(); return redirect('/');`, the `good` example is
   `Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken();`.
-- [ ] **Update the README row of `session-fixation`** and add a CHANGELOG line under `[Unreleased]` → `Fixed`:
+- [x] **Update the README row of `session-fixation`** and add a CHANGELOG line under `[Unreleased]` → `Fixed`:
   "session-fixation: Auth::login(), Auth::attempt() and Auth::loginUsingId() no longer give a Medium finding (the
   session guard regenerates the session); they give a Low hint in --strict mode."
-- [ ] **Change the tests:** in `tests/CodeChecksTest.php`, the bad case `Auth::login($user); Auth::logout();` gives
+- [x] **Change the tests:** in `tests/CodeChecksTest.php`, the bad case `Auth::login($user); Auth::logout();` gives
   only `['medium']` (the logout) in default mode, and `['low', 'medium']` in strict mode. In
   `tests/CheckAccuracyTest.php`, the form request cases give no finding in default mode and one Low finding in strict
   mode. Add a case: `Auth::guard('web')->attempt($credentials)` with no regenerate gives no finding in default mode.
