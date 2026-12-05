@@ -14,6 +14,7 @@ use Olgun\SecurityCheck\Severity;
  * manager whose lockfile the app has: npm, pnpm, Yarn or Bun.
  *
  * Strategy in its simplest form: the lockfile chooses the command and the `JsAuditReport` reader of its JSON answer.
+ * The audit runs in an `AuditFolder`, never in the scanned repository.
  */
 final class NpmAudit extends BaseCheck
 {
@@ -27,14 +28,17 @@ final class NpmAudit extends BaseCheck
     ];
 
     /**
-     * The scanned repository is not trusted. Yarn never runs a `yarnPath` release of the repository; Corepack never
-     * writes `packageManager` into its package.json and never waits for a download prompt.
+     * The audit runs in an `AuditFolder`, so no setting of the scanned repository reaches the package manager. These
+     * settings also stop Yarn from starting a `yarnPath` release, Corepack from reading a `.corepack.env`, pinning
+     * `packageManager` or waiting at a download prompt, and pnpm from switching to the `packageManager` version.
      */
     private const SAFE_ENV = [
         'YARN_IGNORE_PATH' => '1',
         'COREPACK_ENABLE_AUTO_PIN' => '0',
         'COREPACK_ENABLE_STRICT' => '0',
         'COREPACK_ENABLE_DOWNLOAD_PROMPT' => '0',
+        'COREPACK_ENV_FILE' => '0',
+        'npm_config_manage_package_manager_versions' => 'false',
     ];
 
     public function group(): string { return 'dependencies'; }
@@ -56,16 +60,25 @@ final class NpmAudit extends BaseCheck
         $args = $this->auditArguments($tool, $context, $lockfile);
         $command = $tool.' '.implode(' ', $args);
 
-        $ownCode = $this->repositoryCode($tool, $context);
-        if ($ownCode !== null) {
-            return [$this->finding(Severity::Info, "$tool audit did not run: $ownCode would run code that the scanned repository chooses.", "Run $command yourself in a repository that you trust, or in CI.", $lockfile)];
+        $manifest = $context->files->exists('package.json') ? json_decode($context->files->text('package.json'), true) : [];
+        $manifest = is_array($manifest) ? $manifest : [];
+        if (! $this->registryVersion($manifest)) {
+            return [$this->finding(Severity::Info, "$tool audit did not run: the packageManager value in package.json is not a registry version, so Corepack would download and run a release that the scanned repository chooses.", "Run $command yourself in a repository that you trust, or in CI.", $lockfile)];
         }
 
         $binary = trim((string) @shell_exec('command -v '.$tool.' 2>/dev/null'));
         if ($binary === '') {
             return [$this->finding(Severity::Info, "$tool audit did not run: $tool is not on the PATH.", "Install $tool, or run $command in CI.", $lockfile)];
         }
-        $result = Process::path($context->base())->timeout(90)->env(self::SAFE_ENV)->run([$binary, ...$args]);
+        $folder = AuditFolder::create($context->base(), $lockfile, $manifest);
+        if ($folder === null) {
+            return [$this->finding(Severity::Info, "$tool audit did not run: no audit folder could be made in the system temp folder.", "Run $command in CI.", $lockfile)];
+        }
+        try {
+            $result = Process::path($folder)->timeout(90)->env(self::SAFE_ENV)->run([$binary, ...$args]);
+        } finally {
+            AuditFolder::remove($folder);
+        }
         $packages = match ($tool) {
             'npm' => JsAuditReport::npm($result->output()),
             'pnpm' => JsAuditReport::pnpm($result->output()),
@@ -98,32 +111,14 @@ final class NpmAudit extends BaseCheck
     }
 
     /**
-     * The repository setting that would make the package manager run the repository's own code, or null. Yarn 2+ loads
-     * each `plugins:` entry of `.yarnrc.yml`; Yarn 1 and 2+ start the release that `yarn-path` / `yarnPath` names
-     * (YARN_IGNORE_PATH stops it, and this refusal is the second guard). pnpm gets `--ignore-pnpmfile`. For Yarn and
-     * pnpm, a `packageManager` that is not a plain registry version (a URL, a path) is refused too.
+     * Corepack downloads and starts the release that `packageManager` names: only a plain registry version
+     * (`yarn@4.5.1`, also with a `+sha512.` hash) is safe, never a URL or a path.
      */
-    private function repositoryCode(string $tool, Context $context): ?string
+    private function registryVersion(array $manifest): bool
     {
-        if ($tool === 'npm' || $tool === 'bun') {
-            return null;
-        }
-        // Corepack downloads and starts the release that `packageManager` names: only a registry version is safe.
-        $manifest = $context->files->exists('package.json') ? json_decode($context->files->text('package.json'), true) : null;
-        $pinned = is_array($manifest) && is_string($manifest['packageManager'] ?? null) ? $manifest['packageManager'] : '';
-        if ($pinned !== '' && preg_match('/^[a-z]+@\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$/i', $pinned) !== 1) {
-            return 'the packageManager value in package.json';
-        }
-        if ($tool !== 'yarn') {
-            return null;
-        }
-        foreach (['.yarnrc.yml' => '/^\s*(plugins|yarnPath)\s*:/m', '.yarnrc' => '/^\s*"?(yarn-path)"?\s/m'] as $file => $pattern) {
-            if ($context->files->exists($file) && preg_match($pattern, $context->files->text($file), $m) === 1) {
-                return "the $m[1] setting in $file";
-            }
-        }
+        $pinned = $manifest['packageManager'] ?? null;
 
-        return null;
+        return $pinned === null || (is_string($pinned) && preg_match('/^(?:npm|pnpm|yarn|bun)@\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$/', $pinned) === 1);
     }
 
     /** The first lockfile of LOCKFILES that the app has. */

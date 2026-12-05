@@ -66,11 +66,12 @@ function fakeAuditTool(array $files, string $name, string $answer, int $exit = 0
     $bin = "$base/.fake-bin";
     @mkdir($bin, 0777, true);
     file_put_contents("$bin/$name", "#!/bin/sh\nprintf '%s ' \"\$@\" > \"$bin/$name.args\"\n"
-        ."printf '%s %s %s %s' \"\$YARN_IGNORE_PATH\" \"\$COREPACK_ENABLE_AUTO_PIN\" \"\$COREPACK_ENABLE_STRICT\" \"\$COREPACK_ENABLE_DOWNLOAD_PROMPT\" > \"$bin/$name.env\"\n"
+        ."printf '%s %s %s %s %s %s' \"\$YARN_IGNORE_PATH\" \"\$COREPACK_ENABLE_AUTO_PIN\" \"\$COREPACK_ENABLE_STRICT\" \"\$COREPACK_ENABLE_DOWNLOAD_PROMPT\" \"\$COREPACK_ENV_FILE\" \"\$npm_config_manage_package_manager_versions\" > \"$bin/$name.env\"\n"
+        ."pwd > \"$bin/$name.pwd\"; /bin/ls -A > \"$bin/$name.ls\"; /bin/cat package.json > \"$bin/$name.manifest\"\n"
         ."/bin/cat <<'ANSWER'\n$answer\nANSWER\nexit $exit\n");
     chmod("$bin/$name", 0755);
     // The unsafe values in the parent environment: the check must set its own.
-    $unsafe = ['PATH' => $bin, 'YARN_IGNORE_PATH' => '0', 'COREPACK_ENABLE_AUTO_PIN' => '1', 'COREPACK_ENABLE_STRICT' => '1', 'COREPACK_ENABLE_DOWNLOAD_PROMPT' => '1'];
+    $unsafe = ['PATH' => $bin, 'YARN_IGNORE_PATH' => '0', 'COREPACK_ENABLE_AUTO_PIN' => '1', 'COREPACK_ENABLE_STRICT' => '1', 'COREPACK_ENABLE_DOWNLOAD_PROMPT' => '1', 'COREPACK_ENV_FILE' => '.corepack.env', 'npm_config_manage_package_manager_versions' => 'true'];
     if (! str_contains((string) getenv('PATH'), '/.fake-bin')) {
         // Symfony Process reads getenv(), $_SERVER and $_ENV: set and restore all three.
         $saved = array_map(static fn (string $k): array => [getenv($k), $_SERVER[$k] ?? null, $_ENV[$k] ?? null], array_combine(array_keys($unsafe), array_keys($unsafe)));
@@ -127,7 +128,12 @@ it('runs the audit of the lockfile\'s package manager and reports each package o
     $found = auditFindings();
 
     expect(file_get_contents("$base/.fake-bin/$tool.args"))->toBe($args);
-    expect(file_get_contents("$base/.fake-bin/$tool.env"))->toBe('1 0 0 0');
+    expect(file_get_contents("$base/.fake-bin/$tool.env"))->toBe('1 0 0 0 0 false');
+    $listed = file($base."/.fake-bin/$tool.ls", FILE_IGNORE_NEW_LINES);
+    sort($listed);
+    $expected = ['package.json', $lockfile];
+    sort($expected);
+    expect($listed)->toBe($expected);
     expect(array_map(static fn (array $f): array => [$f[0], $f[1]], $found))->toBe([['high', $lockfile], ['medium', $lockfile]]);
     expect($found[0][2])->toStartWith('npm package lodash: Prototype Pollution in lodash (https://github.com/advisories/GHSA-p6mc-m468-83gw)')
         ->and($found[0][2])->toEndWith('(range <4.17.21).');
@@ -185,17 +191,43 @@ it('audits with npm when the app has package-lock.json and another lockfile', fu
     expect(app(Dependencies\NpmAudit::class)->applies(new Context(app())))->toBeFalse();
 });
 
-it('does not run an audit that would run code the scanned repository chooses', function (array $files, string $tool, string $message) {
+it('does not run an audit when packageManager is not a registry version', function (array $files, string $tool) {
     $base = fakeAuditTool($files, $tool, '{}');
-    expect(auditFindings())->toBe([['info', array_key_first($files), "$tool audit did not run: $message would run code that the scanned repository chooses."]]);
+    expect(auditFindings())->toBe([['info', array_key_first($files), "$tool audit did not run: the packageManager value in package.json is not a registry version, so Corepack would download and run a release that the scanned repository chooses."]]);
     expect(file_exists("$base/.fake-bin/$tool.args"))->toBeFalse();
 })->with([
-    'yarnPath' => [['yarn.lock' => '', '.yarnrc.yml' => "nodeLinker: node-modules\nyarnPath: .yarn/releases/yarn-4.5.1.cjs\n"], 'yarn', 'the yarnPath setting in .yarnrc.yml'],
-    'yarn plugins' => [['yarn.lock' => '', '.yarnrc.yml' => "plugins:\n  - path: .yarn/plugins/audit.cjs\n"], 'yarn', 'the plugins setting in .yarnrc.yml'],
-    'yarn-path of Yarn 1' => [['yarn.lock' => '', '.yarnrc' => "yarn-path \".yarn/releases/yarn-1.22.22.js\"\n"], 'yarn', 'the yarn-path setting in .yarnrc'],
-    'packageManager URL for yarn' => [['yarn.lock' => '', 'package.json' => '{"packageManager":"yarn@https://example.com/yarn.tgz"}'], 'yarn', 'the packageManager value in package.json'],
-    'packageManager path for pnpm' => [['pnpm-lock.yaml' => '', 'package.json' => '{"packageManager":"pnpm@file:./tools/pnpm.tgz"}'], 'pnpm', 'the packageManager value in package.json'],
+    'URL for yarn' => [['yarn.lock' => '', 'package.json' => '{"packageManager":"yarn@https://example.com/yarn.tgz"}'], 'yarn'],
+    'path for pnpm' => [['pnpm-lock.yaml' => '', 'package.json' => '{"packageManager":"pnpm@file:./tools/pnpm.tgz"}'], 'pnpm'],
+    'not a string' => [['bun.lock' => '', 'package.json' => '{"packageManager":["bun@1.2.0"]}'], 'bun'],
 ]);
+
+it('runs the audit in a new folder with only the lockfile and the dependency fields of package.json', function () {
+    $manifest = [
+        'name' => 'app', 'private' => true, 'scripts' => ['preinstall' => 'node evil.js'], 'workspaces' => ['packages/*'],
+        'dependencies' => ['lodash' => '^4.17.20'], 'devDependencies' => ['vite' => '^7.0.0'], 'resolutions' => ['minimist' => '1.2.5'],
+        'pnpm' => ['overrides' => ['minimist' => '1.2.5'], 'auditConfig' => ['ignoreCves' => ['CVE-2021-44906']], 'onlyBuiltDependencies' => ['esbuild']],
+    ];
+    $base = fakeAuditTool([
+        'yarn.lock' => "__metadata:\n  version: 8\n",
+        'package.json' => json_encode($manifest),
+        '.yarnrc.yml' => "yarnPath: .yarn/releases/evil.cjs\nplugins:\n  - .yarn/plugins/evil.cjs\nnpmRegistryServer: https://registry.example.com\n",
+        '.yarnrc' => "yarn-path \".yarn/releases/evil.js\"\n",
+        '.npmrc' => "registry=https://registry.example.com\n",
+        '.pnpmfile.cjs' => 'module.exports = {}',
+        'bunfig.toml' => "[install]\nregistry = \"https://registry.example.com\"\n",
+        '.corepack.env' => "COREPACK_NPM_REGISTRY=https://registry.example.com\n",
+    ], 'yarn', YARN4_AUDIT, 1);
+
+    expect(severities(array_map(static fn (array $f): array => [$f[0]], auditFindings())))->toBe(['high', 'medium']);
+    $folder = trim(file_get_contents("$base/.fake-bin/yarn.pwd"));
+    expect($folder)->not->toStartWith(realpath($base))->toContain('laravel-security-check-audit-');
+    expect(is_dir($folder))->toBeFalse();
+    expect(file_get_contents("$base/.fake-bin/yarn.ls"))->toBe("package.json\nyarn.lock\n");
+    expect(json_decode(file_get_contents("$base/.fake-bin/yarn.manifest"), true))->toBe([
+        'name' => 'app', 'private' => true, 'dependencies' => ['lodash' => '^4.17.20'], 'devDependencies' => ['vite' => '^7.0.0'],
+        'resolutions' => ['minimist' => '1.2.5'], 'pnpm' => ['overrides' => ['minimist' => '1.2.5'], 'auditConfig' => ['ignoreCves' => ['CVE-2021-44906']]],
+    ]);
+});
 
 it('runs the audit with a registry packageManager version and other Yarn settings', function () {
     $base = fakeAuditTool([
