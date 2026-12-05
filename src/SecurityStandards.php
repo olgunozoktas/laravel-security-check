@@ -92,7 +92,7 @@ final class SecurityStandards
         // Dependencies
         'composer-audit' => ['cwe' => 'CWE-1104', 'owasp' => 'A06:2021-Vulnerable and Outdated Components', 'bad' => 'composer.lock contains packages with published CVEs', 'good' => 'Run composer update <package> to a patched release.'],
         'dependency-lockfiles' => ['cwe' => 'CWE-829', 'owasp' => 'A06:2021-Vulnerable and Outdated Components', 'bad' => '"secure-http": false, "url": "http://..."', 'good' => 'Use https:// repositories and commit composer.lock / package-lock.json.'],
-        'npm-audit' => ['cwe' => 'CWE-1104', 'owasp' => 'A06:2021-Vulnerable and Outdated Components', 'bad' => 'package-lock.json contains production JS packages with advisories', 'good' => 'Run npm audit fix or upgrade the affected package.'],
+        'npm-audit' => ['cwe' => 'CWE-1104', 'owasp' => 'A06:2021-Vulnerable and Outdated Components', 'bad' => 'package-lock.json (or pnpm-lock.yaml, yarn.lock, bun.lock) contains production JS packages with advisories', 'good' => 'Upgrade the affected package (npm audit fix, pnpm update, yarn up, bun update).'],
 
         // Frontend
         'client-storage-secrets' => ['cwe' => 'CWE-922', 'owasp' => 'A02:2021-Cryptographic Failures', 'bad' => "localStorage.setItem('access_token', token);", 'good' => 'Store session auth in HttpOnly, Secure, SameSite cookies set by Laravel.'],
