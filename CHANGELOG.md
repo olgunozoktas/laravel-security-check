@@ -23,6 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - The JS lexer (now `JsLexer`) copies runs without a special character in one step.
   - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
 
+### Changed
+- Development: Pest 5 is allowed (`pestphp/pest: ^4.0|^5.0`). PHP 8.4 with Laravel 13 now tests on Pest 5 and PHPUnit 13; PHP 8.3 and Laravel 12 keep Pest 4, because Pest 5 needs PHP 8.4 and Symfony 8. The package's own requirements do not change.
+
 ### Fixed
 - **`--diff` / `--staged` scans gave false findings in checks that look for a protection anywhere in the app.** These checks read only the changed files, so a protection in an unchanged file did not count. A pull request that changed `routes/` got "POST /login has no rate limit" when the limiter was in an unchanged `LoginRequest`. The checks now read the whole app for the protection: `login-throttle`, `security-headers` (its CSP findings stay on the changed files), `eloquent-strict-mode`, `livewire-update-throttle`, the persistent middleware list of `middleware-not-repeated`, and the detection of tenancy (`multi-tenancy-bypass`) and of a Filament panel (`filament-admin-access`). Full scans give the same findings as before (5 Laravel applications).
 - A `--diff` / `--staged` scan with a baseline counted each entry in a file that it did not read as stale. Now only an entry in a scanned file can be stale.
