@@ -3,6 +3,7 @@
 Created: 2026-12-03 22:45:34
 Priority: **P3** (a missed finding; no false finding)
 GitHub Issue: [#20](https://github.com/olgunozoktas/laravel-security-check/issues/20)
+Done: 2026-12-05 — built with tests on branch `feat/csrf-prevent-request-forgery` (PR to `dev`); ships in v0.4.2
 Tags: back-end, security, idea, go
 Approved: 2026-12-05 (the owner's go)
 Group: Code checks
@@ -36,11 +37,11 @@ Got: 0 findings. A form that another site can post (here a sign-out) stays unrep
 
 ## Items
 
-- [ ] **Widen the pattern** in `src/Checks/Code/CsrfExceptions.php` to `(?:validateCsrfTokens|preventRequestForgery)\s*\(\s*except\s*:\s*`.
-- [ ] **Read a positional list too:** `preventRequestForgery(['logout'])` (the first parameter is `$except`).
-- [ ] **Add test cases:** the named and the positional form of both method names give one finding for each URI;
+- [x] **Widen the pattern** in `src/Checks/Code/CsrfExceptions.php` to `(?:validateCsrfTokens|preventRequestForgery)\s*\(\s*except\s*:\s*`.
+- [x] **Read a positional list too:** `preventRequestForgery(['logout'])` (the first parameter is `$except`).
+- [x] **Add test cases:** the named and the positional form of both method names give one finding for each URI;
   `preventRequestForgery(originOnly: true)` with no list gives none.
-- [ ] **Name both calls** in `src/SecurityStandards.php` (the `bad` and `good` examples) and in the README's check list.
+- [x] **Name both calls** in `src/SecurityStandards.php` (the `bad` and `good` examples) and in the README's check list.
 
 ## Acceptance
 
