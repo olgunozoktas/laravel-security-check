@@ -3,7 +3,8 @@
 Created: 2026-12-05 23:32:59
 Priority: **P3** (install size and scanner noise for each user; no behaviour change)
 GitHub Issue: [#50](https://github.com/olgunozoktas/laravel-security-check/issues/50)
-Tags: infra, idea
+Tags: infra, idea, go
+Approved: 2026-12-06 (the owner's go)
 Group: Packaging
 Need: measured 2026-12-06 01:32 +0200: the repository has no `.gitattributes`, so the dist zip that Composer installs is `git archive --format=zip HEAD` = 345,423 bytes, with 84 of its 263 entries only for development (`tests/`, `docs/backlog/`, `docs/changes/`, `.github/`, `phpunit.xml`, agent files). The zip of the runtime files only is 243,227 bytes (-30%). `tests/` also holds sample code with `eval(`, `exec(` and secret-shaped strings, which secret and malware scanners can report in a user's `vendor/` folder.
 Status legend: `- [ ]` = to do, `- [x]` = implemented
