@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `command-injection` skips a file whose only backticks are in comments or strings; `weak-cryptography` checks each rule only when its own pattern is in the file.
 
 ### Changed
+- Internal: `src/SourceFiles.php` (597 lines) is split into three classes. `SourceViews` caches the views of one file (raw, PHP code, taint, Blade, JS, comments) with the one-pass tokenizer cache; `SourceGrep` greps files; `SourceFiles` keeps the file list of a scan and each public method, and calls the other two (Facade). No check changes, and the findings of a scan do not change.
 - Development: Pest 5 is allowed (`pestphp/pest: ^4.0|^5.0`). PHP 8.4 with Laravel 13 now tests on Pest 5 and PHPUnit 13; PHP 8.3 and Laravel 12 keep Pest 4, because Pest 5 needs PHP 8.4 and Symfony 8. The package's own requirements do not change.
 
 ### Fixed

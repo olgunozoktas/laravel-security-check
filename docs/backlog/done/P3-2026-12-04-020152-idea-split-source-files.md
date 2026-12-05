@@ -3,6 +3,7 @@
 Created: 2026-12-04 02:01:52
 Priority: **P3** (code size; no behaviour change)
 GitHub Issue: [#27](https://github.com/olgunozoktas/laravel-security-check/issues/27)
+Done: 2026-12-05 — built on branch `refactor/split-source-files` (PR to `dev`); ships in v0.4.2. `wc -l` gives `SourceFiles.php` 298, `SourceViews.php` 296, `SourceGrep.php` 110 lines. The sorted finding lists of 5 applications before and after are equal (123, 163, 228, 8 and 13 findings). A cold scan of a 3,097-file application: median of 3 runs 958 ms before, 947 ms after (-1.1%).
 Tags: back-end, idea, go
 Approved: 2026-12-05 (the owner's go)
 Group: Engine
@@ -25,10 +26,10 @@ files. Each check reaches it as `$context->files`. A split keeps that one entry,
 
 ## Items
 
-- [ ] **Move the cached views** to `src/SourceViews.php`, and the grep helpers to `src/SourceGrep.php`;
+- [x] **Move the cached views** to `src/SourceViews.php`, and the grep helpers to `src/SourceGrep.php`;
   `SourceFiles` keeps its public methods and delegates (Facade), so no check changes.
-- [ ] **Keep the one-pass tokenizer cache** (`scanPhp`) in one place.
-- [ ] **Prove the same findings:** scan 5 applications before and after; the sorted finding lists must be equal.
+- [x] **Keep the one-pass tokenizer cache** (`scanPhp`) in one place.
+- [x] **Prove the same findings:** scan 5 applications before and after; the sorted finding lists must be equal.
 
 ## Acceptance
 
