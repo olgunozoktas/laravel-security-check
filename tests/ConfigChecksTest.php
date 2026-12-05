@@ -68,6 +68,7 @@ it('reports debug tools in require, never in require-dev', function () {
 
 it('reports weak auth, cipher, bcrypt, Sanctum expiration and public local disk root', function () {
     $dir = makeApp([]);
+    app()['env'] = 'local'; // The bcrypt rule skips the testing environment, which Testbench uses.
     config([
         'app.cipher' => 'RC4',
         'hashing.bcrypt.rounds' => 6,
@@ -87,6 +88,22 @@ it('reports weak auth, cipher, bcrypt, Sanctum expiration and public local disk 
         'filesystems.disks.local.root' => $dir.'/storage/app/private',
     ]);
     expect($check->run(new Olgun\SecurityCheck\Context(app())))->toBe([]);
+});
+
+it('skips the bcrypt rounds rule in the testing environment only', function () {
+    makeApp([]);
+    config(['hashing.bcrypt.rounds' => 4]);
+    $rounds = static fn (): array => array_values(array_filter(
+        app(Config\AuthConfig::class)->run(new Olgun\SecurityCheck\Context(app())),
+        static fn ($f): bool => str_contains($f->message, 'bcrypt.rounds'),
+    ));
+
+    app()['env'] = 'testing';
+    expect($rounds())->toBe([]);
+    foreach (['local', 'production'] as $env) {
+        app()['env'] = $env;
+        expect(array_map(static fn ($f): string => $f->severity->value, $rounds()))->toBe(['medium'], $env);
+    }
 });
 
 it('reports unsafe CSP directives and missing security headers in production', function () {

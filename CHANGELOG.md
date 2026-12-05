@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-05
+
+### Added
+- **1 new security check (104 -> 105 checks total)**: `missing-authorization` (code, CWE-639, Medium; Low when the app has no `register` route): a `PUT`, `PATCH` or `DELETE` route behind `auth` with a model in its URI whose route, controller, action, form request and model check no authorization (an insecure direct object reference). The action's `$this->` helpers count, two levels deep.
+- `npm-audit` audits apps that use pnpm, Yarn or Bun: the lockfile chooses `pnpm audit --prod`, `yarn audit --groups dependencies` (Yarn 1), `yarn npm audit --environment production` (Yarn 2+) or `bun audit --production`. Before, only `package-lock.json` started an audit, and an app with another lockfile got no JavaScript advisory check and no Info line. A package with several advisories gives one finding with the highest severity. Each audit (npm too) runs in a new folder that holds only the lockfile and the dependency fields of `package.json`, so no setting of the scanned repository (`.npmrc`, `.yarnrc`, `.yarnrc.yml`, `.yarn/`, `.pnpmfile.cjs`, `bunfig.toml`, `.corepack.env`) can start its own code or send the audit to another registry. The folder is in the user's cache folder (`$XDG_CACHE_HOME`, else `~/.cache/laravel-security-check`), or in the temp folder when only the user can write it (macOS): never below a folder that a group or another user can write, because Yarn and pnpm read settings from the parent folders. npm and pnpm take the folder as the project root (`npm_config_workspaces=false`, `NPM_CONFIG_WORKSPACE_DIR`). The check removes the folder after the audit. A lockfile that is a symbolic link, not a regular file or larger than 50 MB is not copied, and the check gives an Info finding in place of the audit. A `packageManager` that is not a registry version (a URL, a path) gives an Info finding in place of the audit.
+
+### Changed
+- Internal: `src/SourceFiles.php` (597 lines) is split into three classes. `SourceViews` caches the views of one file (raw, PHP code, taint, Blade, JS, comments) with the one-pass tokenizer cache; `SourceGrep` greps files; `SourceFiles` keeps the file list of a scan and each public method, and calls the other two (Facade). No check changes, and the findings of a scan do not change.
+- Development: Pest 5 is allowed (`pestphp/pest: ^4.0|^5.0`). PHP 8.4 with Laravel 13 now tests on Pest 5 and PHPUnit 13; PHP 8.3 and Laravel 12 keep Pest 4, because Pest 5 needs PHP 8.4 and Symfony 8. The package's own requirements do not change.
+
+### Fixed
+- `session-fixation`: `Auth::login()`, `Auth::attempt()` and `Auth::loginUsingId()` without `session()->regenerate()` are no longer a Medium finding: Laravel's session guard regenerates the session at login (`SessionGuard::updateSession()`). In `--strict` mode they give a Low defense-in-depth hint, also for a form request that logs in. `Auth::logout()` without `session()->invalidate()` stays Medium.
+- `dynamic-sql-identifiers`: the Livewire sort rule (`orderBy($this->sortField)`) reports only a property that the browser can set: in a Livewire component, a trait or a class that extends a `*Component` class, and only when the property is public, not `readonly` and not `#[Locked]`. A service class (`final readonly class PostQuery`) is no longer reported. A property declared in another file is still reported.
+- `weak-cryptography`: `rand()` for a version nonce (`versionNonce`, `version_nonce`) is no longer a weak secret: it only orders edits. Every other nonce (`$nonce`, `cspNonce`, `oauthNonce`) is still High.
+- `sensitive-endpoint-throttle`: reads the route closure. A closure that only aborts (`fn () => abort(404)`, `abort_if(true, 403)`) or that calls `RateLimiter` needs no `throttle` middleware. A closure that aborts only on a condition is still reported.
+- `csrf-exceptions` reads Laravel 13's `preventRequestForgery()` (the new name of `validateCsrfTokens()`), with the list named (`except: [...]`, also after `originOnly:`) or positional. A Laravel 13 application that excluded a URI with the new name got no finding.
+- `auth-config`: the bcrypt rounds rule skips the `testing` environment, where Laravel's `phpunit.xml` sets `BCRYPT_ROUNDS=4`.
+
+## [0.4.1] - 2026-12-04
+
+### Added
+- **A Laravel Boost agent skill** (`resources/boost/skills/laravel-security-check/SKILL.md`): when to run `security:check`, the triage loop, inline ignores, baselines, `--diff`, CI output, config keys and the app's own checks. `tests/BoostSkillTest.php` keeps each option, config key, count and the example check of the skill true.
+
+### Fixed
+- README and `composer.json` named old counts: `--strict` elevates 17 checks (not 16), and the package has 104 checks (not 100).
+
+## [0.4.0] - 2026-12-04
+
 ### Added
 - **4 new security checks (100 -> 104 checks total)**:
   - `weak-password-rules` (code, CWE-521): a new-password rule that accepts fewer than 8 characters (`min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, a Livewire `#[Validate]` on `$password`).
@@ -13,7 +41,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `regex-injection` (code, CWE-1333): a `preg_*()` or `Str::match()` pattern that holds request data without `preg_quote()`.
   - `trusted-hosts` (config, CWE-640, Low; Medium in `--strict`): password reset routes without `trustHosts()`, the `TrustHosts` middleware, `URL::forceRootUrl()` or `ResetPassword::createUrlUsing()`.
 - `public-files` reports `public/hot` in production (Medium): `@vite` then loads every script from the Vite dev server.
-- **A Laravel Boost agent skill** (`resources/boost/skills/laravel-security-check/SKILL.md`): when to run `security:check`, the triage loop, inline ignores, baselines, `--diff`, CI output, config keys and the app's own checks. `tests/BoostSkillTest.php` keeps each option, config key, count and the example check of the skill true.
 
 ### Improved
 - **About 2.6x faster cold scans, with the same findings** (a 3,097-file app: 3.6 s to 1.4 s, median of 3 runs):
@@ -27,7 +54,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`--diff` / `--staged` scans gave false findings in checks that look for a protection anywhere in the app.** These checks read only the changed files, so a protection in an unchanged file did not count. A pull request that changed `routes/` got "POST /login has no rate limit" when the limiter was in an unchanged `LoginRequest`. The checks now read the whole app for the protection: `login-throttle`, `security-headers` (its CSP findings stay on the changed files), `eloquent-strict-mode`, `livewire-update-throttle`, the persistent middleware list of `middleware-not-repeated`, and the detection of tenancy (`multi-tenancy-bypass`) and of a Filament panel (`filament-admin-access`). Full scans give the same findings as before (5 Laravel applications).
 - A `--diff` / `--staged` scan with a baseline counted each entry in a file that it did not read as stale. Now only an entry in a scanned file can be stale.
 - A `--diff` / `--staged` scan with 0 changed files now says on stderr that nothing was scanned, so the empty report does not look like a pass. The exit code stays 0, and JSON and SARIF output stay valid.
-- README and `composer.json` named old counts: `--strict` elevates 17 checks (not 16), and the package has 104 checks (not 100).
 - `--cache` reused findings after a package upgrade or an edit of an app's own check. The cache key now holds a content hash of the package's checks and of `checks_path`.
 - **Wrong or missed findings in 16 existing checks and the taint tracker** (on 5 Laravel applications: 318 false findings fewer, 2 real findings more):
   - `unsafe-deserialization` accepts an explicit `allowed_classes` list, reads options on the next lines, and reads only the call's own statement.

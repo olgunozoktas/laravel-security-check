@@ -3,7 +3,9 @@
 Created: 2026-12-04 00:18:47
 Priority: **P2** (a false High finding on safe code; not P1, because the finding is noise, not a missed risk)
 GitHub Issue: [#38](https://github.com/olgunozoktas/laravel-security-check/issues/38)
-Tags: back-end, security
+Done: 2026-12-05 — fixed with tests on branch `fix/five-false-findings` (PR to `dev`); ships in v0.4.2
+Tags: back-end, security, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-04 00:18 UTC: a full `security:check` scan of one Laravel application with v0.4.1 reported 1 High `weak-cryptography` finding on `'versionNonce' => rand(1, 999999999)`, an element version key of a drawing format, not a secret; read by hand, it is false. Source: `SecretName::parts('versionNonce')` gives `['version', 'nonce']`, and `nonce` is in `WeakCryptography::SECRET_WORDS`.
 Size: S
@@ -36,14 +38,14 @@ $element = ['id' => $id, 'version' => 1, 'versionNonce' => rand(1, 999999999)];
 
 ## Items
 
-- [ ] **Add a list of non-secret qualifiers to `WeakCryptography`:** a name whose parts hold `nonce` together with
+- [x] **Add a list of non-secret qualifiers to `WeakCryptography`:** a name whose parts hold `nonce` together with
   `version` (`versionNonce`, `version_nonce`, `VERSION_NONCE`) is not a secret name for the weak-random rule. Do it in
   the check (for example a `NOT_SECRET` list of word pairs that `SecretName::any()` results are filtered by), not in
   `SecretName`, so that other checks keep their meaning.
-- [ ] **Keep every other `nonce`:** `$nonce`, `$cspNonce`, `$oauthNonce` and `'nonce' => rand()` still give High.
-- [ ] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "weak-cryptography: rand() for a version nonce
+- [x] **Keep every other `nonce`:** `$nonce`, `$cspNonce`, `$oauthNonce` and `'nonce' => rand()` still give High.
+- [x] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "weak-cryptography: rand() for a version nonce
   (versionNonce) is no longer reported as a weak secret."
-- [ ] **Add test cases in `tests/CheckAccuracyTest.php`:** `'versionNonce' => rand(1, 999999999)` and
+- [x] **Add test cases in `tests/CheckAccuracyTest.php`:** `'versionNonce' => rand(1, 999999999)` and
   `$version_nonce = mt_rand();` give no finding; `$nonce = rand();` and `'cspNonce' => uniqid()` give High.
 
 ## Acceptance

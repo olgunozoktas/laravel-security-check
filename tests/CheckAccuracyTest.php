@@ -72,10 +72,23 @@ it('checks a form request login by the code that type-hints it, and accepts flus
     $bad = "<?php\nclass LoginController {\n    public function store(LoginRequest \$request) {\n        \$request->authenticate();\n    }\n}\n";
     $files = ['app/Http/Requests/LoginRequest.php' => $request];
 
-    expect(check(Code\SessionFixation::class, $files + ['app/Http/Controllers/LoginController.php' => $good]))->toBe([]);
-    expect(check(Code\SessionFixation::class, $files + ['app/Http/Controllers/LoginController.php' => $bad]))
-        ->toBe([['medium', 'app/Http/Requests/LoginRequest.php', 4]]);
-    expect(check(Code\SessionFixation::class, $files))->toBe([['medium', 'app/Http/Requests/LoginRequest.php', 4]]);
+    $strict = static function (array $app): array {
+        makeApp($app);
+
+        return array_map(
+            static fn ($f): array => [$f->severity->value, $f->file, $f->line],
+            app(Code\SessionFixation::class)->run(new Olgun\SecurityCheck\Context(app(), strict: true)),
+        );
+    };
+
+    // Default mode: the session guard regenerates the session at login, so a form request login is no finding.
+    expect(check(Code\SessionFixation::class, $files + ['app/Http/Controllers/LoginController.php' => $bad]))->toBe([])
+        ->and(check(Code\SessionFixation::class, $files))->toBe([]);
+    // Strict mode: a Low hint, unless the code that type-hints the request regenerates the session.
+    expect($strict($files + ['app/Http/Controllers/LoginController.php' => $good]))->toBe([]);
+    expect($strict($files + ['app/Http/Controllers/LoginController.php' => $bad]))
+        ->toBe([['low', 'app/Http/Requests/LoginRequest.php', 4]]);
+    expect($strict($files))->toBe([['low', 'app/Http/Requests/LoginRequest.php', 4]]);
 
     $logout = "<?php\nAuth::logout();\nsession()->flush();\nsession()->regenerate();\n";
     expect(check(Code\SessionFixation::class, ['app/Http/Controllers/LogoutController.php' => $logout]))->toBe([]);
@@ -113,6 +126,12 @@ it('matches secret names by whole word parts, not by substrings', function () {
     expect(check(Code\WeakCryptography::class, ['app/A.php' => $good]))->toBe([]);
     $bad = "<?php\n\$pin = rand(1000, 9999);\n\$resetToken = str_shuffle(\$chars);\nif (\$apiKey == \$given) {}\n";
     expect(severities(check(Code\WeakCryptography::class, ['app/A.php' => $bad])))->toBe(['high', 'high', 'high']);
+
+    // A version nonce only orders edits: not a secret. Every other nonce still is.
+    $version = "<?php\n\$element = ['id' => \$id, 'versionNonce' => rand(1, 999999999)];\n\$version_nonce = mt_rand();\n\$VERSION_NONCE = rand();\n";
+    expect(check(Code\WeakCryptography::class, ['app/A.php' => $version]))->toBe([]);
+    $nonces = "<?php\n\$nonce = rand();\n\$headers = ['cspNonce' => uniqid()];\n\$oauthNonce = str_shuffle(\$chars);\n";
+    expect(severities(check(Code\WeakCryptography::class, ['app/A.php' => $nonces])))->toBe(['high', 'high', 'high']);
 
     expect(check(Frontend\JsWeakRandom::class, ['resources/js/a.ts' => "const spinnerId = Math.random();\n"]))->toBe([]);
     expect(severities(check(Frontend\JsWeakRandom::class, ['resources/js/a.ts' => "const otpCode = Math.random();\n"])))->toBe(['medium']);

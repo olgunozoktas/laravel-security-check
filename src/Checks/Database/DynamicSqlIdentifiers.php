@@ -6,6 +6,7 @@ namespace Olgun\SecurityCheck\Checks\Database;
 
 use Olgun\SecurityCheck\Context;
 use Olgun\SecurityCheck\FileCheck;
+use Olgun\SecurityCheck\Livewire\Components;
 use Olgun\SecurityCheck\Severity;
 use Olgun\SecurityCheck\TaintTracker;
 
@@ -85,7 +86,7 @@ final class DynamicSqlIdentifiers extends DatabaseCheck implements FileCheck
 
                 continue;
             }
-            if (preg_match(self::LIVEWIRE_SORT, $line, $m) === 1) {
+            if (preg_match(self::LIVEWIRE_SORT, $line, $m) === 1 && $this->browserWritable($context, $file, $m[1])) {
                 $window = implode("\n", array_slice($masked, max(0, $i - 12), 16));
                 if (preg_match('/in_array\s*\(|match\s*\(|Rule::in|allowed/i', $window) !== 1) {
                     $out[] = $this->finding(
@@ -101,5 +102,28 @@ final class DynamicSqlIdentifiers extends DatabaseCheck implements FileCheck
         }
 
         return $out;
+    }
+
+    /**
+     * Can the browser set $this->$property? Only in a Livewire component (or a trait or base class that one uses), and
+     * only when the property is public, not readonly and not #[Locked]. A property declared in another file (a parent
+     * class, a trait) is not visible here: it counts as writable, the safe side.
+     */
+    private function browserWritable(Context $context, string $file, string $property): bool
+    {
+        $text = $context->files->phpText($file);
+        $livewire = Components::isComponentFile($context, $file)
+            || preg_match('/^\s*trait\s+\w+/m', $text) === 1
+            || preg_match('/\bextends\s+\\\\?[\w\\\\]*Component\b/', $text) === 1
+            || preg_match('#^app/(?:Http/)?Livewire/#', $file) === 1;
+        if (! $livewire || preg_match('/\breadonly\s+(?:final\s+|abstract\s+)?class\b/', $text) === 1) {
+            return false;
+        }
+        $declaration = '/((?:#\[[^\]]*\]\s*)*)\b(public|protected|private)\s+((?:(?:static|readonly)\s+)*)(?:\??[\w\\\\|]+\s+)?\$'.preg_quote($property, '/').'\b/';
+        if (preg_match($declaration, $text, $d) !== 1) {
+            return true;
+        }
+
+        return $d[2] === 'public' && ! str_contains($d[3], 'readonly') && preg_match('/#\[\s*(?:\\\\?Livewire\\\\Attributes\\\\)?Locked\b/', $d[1]) !== 1;
     }
 }
