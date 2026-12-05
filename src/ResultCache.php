@@ -101,7 +101,7 @@ final class ResultCache
             'version' => self::FORMAT_VERSION,
             'context' => $this->contextFingerprint,
             'files' => $this->files,
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $this->dirty = false;
     }
 
