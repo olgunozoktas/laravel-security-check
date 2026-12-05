@@ -53,8 +53,8 @@ final class JsAuditReport
     /**
      * Yarn, one JSON object per line. Yarn 1: `{"type": "auditAdvisory", "data": {"advisory": {...}}}` and an
      * `auditSummary` line. Yarn 4: `{"value": "<package>", "children": {"Severity", "Issue", "URL", "Vulnerable Versions"}}`.
-     * Yarn 3 prints the npm 6 shape in one object. An `error` line means no answer; an empty output of a command that
-     * succeeded means no advisory.
+     * Yarn 3 prints the npm 6 shape in one object. An `error` line means no answer; an empty output or an `info` line
+     * means no advisory only when the command succeeded.
      */
     public static function yarn(string $output, bool $succeeded): ?array
     {
@@ -67,28 +67,34 @@ final class JsAuditReport
         }
 
         $advisories = [];
-        $answered = false;
+        $summary = false;
+        $info = false;
         foreach (preg_split('/\R/', $output) ?: [] as $line) {
             $row = json_decode($line, true);
             if (! is_array($row)) {
                 continue;
             }
-            if (($row['type'] ?? null) === 'error') {
+            $type = $row['type'] ?? null;
+            if ($type === 'error') {
                 return null;
             }
-            if (isset($row['type']) && in_array($row['type'], ['auditAdvisory', 'auditSummary', 'info'], true)) {
-                $answered = true;
-            }
-            if (($row['type'] ?? null) === 'auditAdvisory' && is_array($row['data']['advisory'] ?? null)) {
+            $summary = $summary || $type === 'auditSummary';
+            $info = $info || $type === 'info';
+            if ($type === 'auditAdvisory' && is_array($row['data']['advisory'] ?? null)) {
                 $advisories[] = $row['data']['advisory'];
             } elseif (isset($row['value'], $row['children']) && is_array($row['children'])) {
-                $answered = true;
                 $c = $row['children'];
                 $advisories[] = ['module_name' => $row['value'], 'severity' => $c['Severity'] ?? '', 'title' => $c['Issue'] ?? '', 'url' => $c['URL'] ?? null, 'vulnerable_versions' => $c['Vulnerable Versions'] ?? '*'];
             }
         }
 
-        return $answered ? self::advisories($advisories) : null;
+        // Yarn exits with an error code when it finds advisories. With none, only Yarn 1's summary line, or an info
+        // line of a command that succeeded ("No audit suggestions"), is an answer.
+        if ($advisories !== [] || $summary || ($info && $succeeded)) {
+            return self::advisories($advisories);
+        }
+
+        return null;
     }
 
     /** Bun: `{"<package>": [{"title", "url", "severity", "vulnerable_versions"}]}`; `{}` when no package has an advisory. */
