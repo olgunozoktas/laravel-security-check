@@ -29,8 +29,10 @@ final class AuthConfig extends BaseCheck
             );
         }
 
+        // Laravel's phpunit.xml sets BCRYPT_ROUNDS=4 to make tests fast: a scan in the testing environment reads that
+        // value, which no live server uses.
         $rounds = $context->config('hashing.bcrypt.rounds');
-        if (is_numeric($rounds) && (int) $rounds > 0 && (int) $rounds < 10) {
+        if ($context->environment() !== 'testing' && is_numeric($rounds) && (int) $rounds > 0 && (int) $rounds < 10) {
             $out[] = $this->finding(
                 Severity::Medium,
                 "hashing.bcrypt.rounds is {$rounds}: low bcrypt cost makes offline password cracking dramatically faster.",

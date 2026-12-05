@@ -61,8 +61,7 @@ it('reports request-controlled SQL column, table and direction identifiers and a
         ."DB::table(\$request->input('table'))->get();\n"
         ."Post::orderBy(\$request->input('sort'), 'desc')->get();\n"
         ."Post::orderBy('created_at', \$request->input('dir'))->get();\n"
-        ."Post::where(\$request->input('col'), 'x')->get();\n"
-        ."Post::orderBy(\$this->sortField)->get();\n";
+        ."Post::where(\$request->input('col'), 'x')->get();\n";
     $good = "<?php\n"
         ."\$col = match (\$request->input('sort')) { 'title' => 'title', default => 'created_at' };\n"
         ."Post::orderBy(\$col, 'desc')->get();\n"
@@ -70,8 +69,35 @@ it('reports request-controlled SQL column, table and direction identifiers and a
         ."\$colour = AccentColour::from(request()->cookie('accent'));\n";
 
     expect(severities(check(Database\DynamicSqlIdentifiers::class, ['app/Http/C.php' => $bad])))
-        ->toBe(['high', 'high', 'high', 'high', 'medium']);
+        ->toBe(['high', 'high', 'high', 'high']);
     expect(check(Database\DynamicSqlIdentifiers::class, ['app/Http/C.php' => $good]))->toBe([]);
+});
+
+it('reports a Livewire sort property only when the browser can set it', function () {
+    $component = static fn (string $property): string => "<?php\nnamespace App\\Livewire;\nuse Livewire\\Component;\n"
+        ."class Posts extends Component\n{\n    {$property}\n\n    public function render()\n    {\n"
+        ."        return view('posts', ['posts' => Post::orderBy(\$this->sortField)->get()]);\n    }\n}\n";
+
+    expect(check(Database\DynamicSqlIdentifiers::class, ['app/Livewire/Posts.php' => $component('public string $sortField = \'id\';')]))
+        ->toBe([['medium', 'app/Livewire/Posts.php', 10]]);
+    // Not settable by the browser: protected, readonly or #[Locked].
+    foreach (['protected string $sortField = \'id\';', 'public readonly string $sortField;', "#[Locked]\n    public string \$sortField = 'id';",
+        '#[\\Livewire\\Attributes\\Locked] public string $sortField = \'id\';'] as $property) {
+        expect(check(Database\DynamicSqlIdentifiers::class, ['app/Livewire/Posts.php' => $component($property)]))->toBe([], $property);
+    }
+
+    // Not a Livewire component: the value comes from the code that builds the class.
+    $service = "<?php\nfinal readonly class PostQuery\n{\n    public function __construct(private string \$sortColumn) {}\n\n"
+        ."    public function get(): Collection\n    {\n        return Post::query()->orderBy(\$this->sortColumn)->get();\n    }\n}\n";
+    $plain = "<?php\nclass Report\n{\n    public string \$sortColumn = 'id';\n    public function rows() { return Post::orderBy(\$this->sortColumn)->get(); }\n}\n";
+    expect(check(Database\DynamicSqlIdentifiers::class, ['app/Queries/PostQuery.php' => $service]))->toBe([])
+        ->and(check(Database\DynamicSqlIdentifiers::class, ['app/Reports/Report.php' => $plain]))->toBe([]);
+
+    // A trait that a component uses, and a property declared in another file: reported (the safe side).
+    $trait = "<?php\ntrait WithSorting\n{\n    public string \$sortField = 'id';\n    public function sorted() { return Post::orderBy(\$this->sortField)->get(); }\n}\n";
+    $child = "<?php\nclass Posts extends BaseTableComponent\n{\n    public function rows() { return Post::groupBy(\$this->groupField)->get(); }\n}\n";
+    expect(severities(check(Database\DynamicSqlIdentifiers::class, ['app/Concerns/WithSorting.php' => $trait])))->toBe(['medium'])
+        ->and(severities(check(Database\DynamicSqlIdentifiers::class, ['app/Tables/Posts.php' => $child])))->toBe(['medium']);
 });
 
 it('reports dangerous runtime DB operations and accepts safe queries', function () {

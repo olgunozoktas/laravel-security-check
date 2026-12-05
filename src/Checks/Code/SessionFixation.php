@@ -9,10 +9,17 @@ use Olgun\SecurityCheck\Context;
 use Olgun\SecurityCheck\PostFileCheck;
 use Olgun\SecurityCheck\Severity;
 
-/** Manual Auth::login()/attempt() without session()->regenerate() (session fixation) or Auth::logout() without session invalidation. */
+/**
+ * Auth::logout() without session invalidation (old session data and CSRF tokens stay valid). In --strict mode only,
+ * also a hint for Auth::login()/attempt()/loginUsingId() without session()->regenerate(): Laravel's session guard
+ * already regenerates the session at login (SessionGuard::updateSession()), so this is defense in depth for a custom
+ * stateful guard, never a default finding.
+ */
 final class SessionFixation extends BaseFileCheck implements PostFileCheck
 {
     private const LOGIN = '/(?:Auth::(?:guard\([^)]*\)\s*->\s*)?|auth\([^)]*\)\s*->\s*)(?:login|loginUsingId|attempt)\s*\(/';
+
+    private const LOGIN_HINT = 'Authentication call without session()->regenerate(): Laravel\'s session guard regenerates the session at login, so this is a defense-in-depth hint for a custom stateful guard (--strict only).';
 
     private const REGENERATE = '/session\s*\(\s*\)->regenerate\s*\(|->session\s*\(\s*\)->regenerate\s*\(|Session::regenerate\s*\(/';
 
@@ -55,11 +62,11 @@ final class SessionFixation extends BaseFileCheck implements PostFileCheck
             $ln = $i + 1;
             $code = $rawLines[$i] ?? $line;
 
-            if (! $hasRegenerate && ! $formRequest && preg_match(self::LOGIN, $line) === 1) {
+            if ($context->strict && ! $hasRegenerate && ! $formRequest && preg_match(self::LOGIN, $line) === 1) {
                 $out[] = $this->finding(
-                    Severity::Medium,
-                    'Authentication call without session()->regenerate(): an attacker who planted a session ID before login can hijack the authenticated session (session fixation).',
-                    'Call $request->session()->regenerate() (or session()->regenerate()) immediately after authenticating the user.',
+                    Severity::Low,
+                    self::LOGIN_HINT,
+                    'Call $request->session()->regenerate() right after authenticating the user, as the Laravel documentation shows.',
                     $file,
                     $ln,
                     $code,
@@ -84,9 +91,13 @@ final class SessionFixation extends BaseFileCheck implements PostFileCheck
     /**
      * A form request that logs the user in is safe only when the code that type-hints it (a controller, a Fortify
      * action) regenerates the session. That code is in other files, so this runs after the per-file pass, uncached.
+     * Like the login hint of checkFile(), it runs only in --strict mode.
      */
     public function runGlobal(Context $context): array
     {
+        if (! $context->strict) {
+            return [];
+        }
         $requests = array_values(array_filter(
             $context->files->list(['app/Http/Requests'], ['.php']),
             static fn (string $f): bool => self::isFormRequest($f),
@@ -124,8 +135,8 @@ final class SessionFixation extends BaseFileCheck implements PostFileCheck
             }
             if (! $regenerated) {
                 $out[] = $this->finding(
-                    Severity::Medium,
-                    'This form request logs the user in, and no code that type-hints it calls session()->regenerate(): an attacker who planted a session ID before login can hijack the authenticated session (session fixation).',
+                    Severity::Low,
+                    'This form request logs the user in, and no code that type-hints it calls session()->regenerate(). Laravel\'s session guard regenerates the session at login, so this is a defense-in-depth hint for a custom stateful guard (--strict only).',
                     'Call $request->session()->regenerate() in the controller or action that uses this request, right after authenticate().',
                     $file,
                     $loginLine + 1,

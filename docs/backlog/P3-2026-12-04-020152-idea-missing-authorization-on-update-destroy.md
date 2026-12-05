@@ -3,7 +3,8 @@
 Created: 2026-12-04 02:01:52
 Priority: **P3** (a new heuristic check; it needs care to keep false findings low)
 GitHub Issue: [#25](https://github.com/olgunozoktas/laravel-security-check/issues/25)
-Tags: back-end, security, idea
+Tags: back-end, security, idea, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-04 02:00 on 5 Laravel applications with a regex scan of `app/Http/Controllers` (a `function (update|destroy)(` body without `authorize`, `Gate::`, `->can(`, `abort_if`/`abort_unless`, `policy`, an owner id compare or a typed request): 156 update/destroy actions, 18 with none of these. No existing check reads controller bodies for authorization: `unprotected-routes` only reads route middleware (`auth`, `can`, `signed`).
 Size: M

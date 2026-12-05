@@ -3,7 +3,8 @@
 Created: 2026-12-04 02:01:52
 Priority: **P3** (code size; no behaviour change)
 GitHub Issue: [#27](https://github.com/olgunozoktas/laravel-security-check/issues/27)
-Tags: back-end, idea
+Tags: back-end, idea, go
+Approved: 2026-12-05 (the owner's go)
 Group: Engine
 Need: measured 2026-12-04 02:00: `wc -l src/SourceFiles.php` gives 597 lines, over the 400-line code-file signal; it holds the file list (`list`, `listAll`, `--diff` filter), the cached views (`phpText`, `phpLines`, `phpTaint`, `bladeText`, `jsText`) and the grep helpers.
 Size: M

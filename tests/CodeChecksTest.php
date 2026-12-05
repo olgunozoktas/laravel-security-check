@@ -214,8 +214,32 @@ it('reports broadcast channels that unconditionally return true and accepts user
 it('reports session fixation on manual Auth::login/logout without regenerate/invalidate', function () {
     $bad = "<?php\nAuth::login(\$user);\nAuth::logout();\n";
     $good = "<?php\nAuth::login(\$user);\n\$request->session()->regenerate();\nAuth::logout();\n\$request->session()->invalidate();\n";
-    expect(severities(check(Code\SessionFixation::class, ['app/Http/Controllers/AuthController.php' => $bad])))->toBe(['medium', 'medium']);
+    // The session guard regenerates the session at login: only the logout is a default finding.
+    expect(check(Code\SessionFixation::class, ['app/Http/Controllers/AuthController.php' => $bad]))
+        ->toBe([['medium', 'app/Http/Controllers/AuthController.php', 3]]);
     expect(check(Code\SessionFixation::class, ['app/Http/Controllers/AuthController.php' => $good]))->toBe([]);
+});
+
+it('gives the login half of session-fixation only as a Low hint in strict mode', function () {
+    $file = 'app/Http/Controllers/AuthController.php';
+    $login = "<?php\nAuth::login(\$user);\nAuth::logout();\n";
+    $guard = "<?php\nif (Auth::guard('web')->attempt(\$credentials)) {\n    return redirect('/');\n}\n";
+    $byId = "<?php\nauth()->loginUsingId(\$id);\n";
+
+    expect(check(Code\SessionFixation::class, [$file => $guard]))->toBe([])
+        ->and(check(Code\SessionFixation::class, [$file => $byId]))->toBe([]);
+
+    $strict = static function (string $text) use ($file): array {
+        makeApp([$file => $text]);
+
+        return array_map(
+            static fn ($f): array => [$f->severity->value, $f->line],
+            app(Code\SessionFixation::class)->run(new Olgun\SecurityCheck\Context(app(), strict: true)),
+        );
+    };
+    expect($strict($login))->toBe([['low', 2], ['medium', 3]])
+        ->and($strict($guard))->toBe([['low', 2]])
+        ->and($strict($byId))->toBe([['low', 2]]);
 });
 
 it('reports unscoped static Cache::remember keys when callbacks read auth()', function () {
@@ -324,6 +348,24 @@ it('reports password-reset and OTP POST endpoints missing throttle middleware', 
     Route::post('forgot-password', fn () => 1);
     Route::post('verify-otp', fn () => 1)->middleware('throttle:6,1');
     expect(severities(check(Code\SensitiveEndpointThrottle::class)))->toBe(['medium']);
+});
+
+it('reads the route closure: one that only aborts, or that calls RateLimiter, needs no throttle middleware', function () {
+    $routes = "<?php\nuse Illuminate\\Support\\Facades\\Route;\nuse Illuminate\\Support\\Facades\\RateLimiter;\n\n"
+        ."Route::post('forgot-password', fn () => abort(404))->name('password.email');\n"
+        ."Route::post('reset-password', function () {\n    abort(404);\n});\n"
+        ."Route::post('email/verification-notification', fn () => abort_if(true, 403));\n"
+        ."Route::post('send-otp', function () {\n    if (RateLimiter::tooManyAttempts('otp:'.request()->ip(), 5)) {\n        abort(429);\n    }\n    RateLimiter::hit('otp:'.request()->ip());\n});\n"
+        ."Route::post('verify-otp', fn () => 1);\n"
+        ."Route::post('magic-link', fn () => abort_unless(config('auth.magic'), 404));\n";
+    $dir = makeApp(['routes/web.php' => $routes]);
+    require $dir.'/routes/web.php';
+
+    $findings = app(Code\SensitiveEndpointThrottle::class)->run(new Olgun\SecurityCheck\Context(app()));
+    $uris = array_map(static fn ($f): string => explode(' ', $f->message)[1], $findings);
+    sort($uris);
+    // A closure that aborts only on a condition can be live: it stays reported.
+    expect($uris)->toBe(['/magic-link', '/verify-otp']);
 });
 
 it('reports environment checks bypassing auth or webhook verification', function () {

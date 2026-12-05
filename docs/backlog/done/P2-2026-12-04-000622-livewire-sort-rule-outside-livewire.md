@@ -3,7 +3,9 @@
 Created: 2026-12-04 00:06:22
 Priority: **P2** (a false Medium finding on safe code; not P1, because the finding is noise, not a missed risk)
 GitHub Issue: [#34](https://github.com/olgunozoktas/laravel-security-check/issues/34)
-Tags: back-end, security
+Done: 2026-12-05 — fixed with tests on branch `fix/five-false-findings` (PR to `dev`); ships in v0.4.2
+Tags: back-end, security, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-03 23:19 UTC: a full `security:check` scan of one Laravel 13 application reported 1 `dynamic-sql-identifiers` finding "Livewire property $this->… is passed as a SQL sort/group identifier" on a `readonly` class that is not a Livewire component; read by hand, it is false. Source: `src/Checks/Database/DynamicSqlIdentifiers.php`, constant `LIVEWIRE_SORT` and the third branch of `checkFile()`, which run on every PHP file under `app/` and `routes/`.
 Size: S
@@ -51,16 +53,16 @@ test must change with the fix.
 
 ## Items
 
-- [ ] **Run the `LIVEWIRE_SORT` rule only in a Livewire component** in
+- [x] **Run the `LIVEWIRE_SORT` rule only in a Livewire component** in
   `src/Checks/Database/DynamicSqlIdentifiers.php::checkFile()`: the file has a class that extends
   `Livewire\Component` (an imported `Component`, or the full name), or it is a Volt or single-file component
   (`new class extends Component`). Reuse a helper of another Livewire check if one exists; else add one private method.
-- [ ] **Report only a browser-writable property:** find the declaration of `$m[1]` in the file. Report it only when it
+- [x] **Report only a browser-writable property:** find the declaration of `$m[1]` in the file. Report it only when it
   is `public`, not `readonly`, and has no `#[Locked]` attribute on it or on the class. A property with no declaration
   in the file (a trait, a parent class) still gives the finding, as now.
-- [ ] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "dynamic-sql-identifiers: the Livewire sort rule no
+- [x] **Add a CHANGELOG line** under `[Unreleased]` → `Fixed`: "dynamic-sql-identifiers: the Livewire sort rule no
   longer reports classes that are not Livewire components, or properties that the browser cannot set."
-- [ ] **Change the tests in `tests/DatabaseChecksTest.php`:** move the `orderBy($this->sortField)` bad case into a
+- [x] **Change the tests in `tests/DatabaseChecksTest.php`:** move the `orderBy($this->sortField)` bad case into a
   Livewire component file (`app/Livewire/Posts.php`, `class Posts extends Component` with
   `public string $sortField`). Add no-finding cases: the `final readonly` class above; a component with
   `protected string $sortField`; a component with `#[Locked] public string $sortField`.

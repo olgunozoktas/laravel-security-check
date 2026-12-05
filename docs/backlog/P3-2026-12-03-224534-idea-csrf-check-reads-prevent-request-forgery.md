@@ -3,7 +3,8 @@
 Created: 2026-12-03 22:45:34
 Priority: **P3** (a missed finding; no false finding)
 GitHub Issue: [#20](https://github.com/olgunozoktas/laravel-security-check/issues/20)
-Tags: back-end, security, idea
+Tags: back-end, security, idea, go
+Approved: 2026-12-05 (the owner's go)
 Group: Code checks
 Need: measured 2026-12-03 on v0.1.1: `grep -c preventRequestForgery src/Checks/Code/CsrfExceptions.php` gives 0. In Laravel 13.45, `validateCsrfTokens(array $except)` only calls `preventRequestForgery($except)` (`Illuminate\Foundation\Configuration\Middleware`), so an application that writes the new name gets 0 findings for each URI that it excludes.
 Size: S
