@@ -19,6 +19,10 @@ final class GitDiff
         if ($staged) {
             $cmd = 'git -C '.escapeshellarg($base).' diff --cached --name-only --diff-filter=ACMR 2>/dev/null';
         } elseif ($ref !== null && $ref !== '') {
+            // escapeshellarg() stops the shell, not git: "--output=<file>" would be read as an option and write a file.
+            if (str_starts_with($ref, '-')) {
+                return null;
+            }
             $cmd = 'git -C '.escapeshellarg($base).' diff --name-only --diff-filter=ACMR '.escapeshellarg($ref).' 2>/dev/null';
         } else {
             return null;

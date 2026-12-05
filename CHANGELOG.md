@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+- `--diff` refuses a ref that starts with `-` and exits 2. Before, a ref such as `--output=<file>` went to `git diff` as an option (CWE-88), and git wrote the file list to that path.
+
+### Fixed
+- `--format=json`, `--format=sarif`, `--generate-baseline` and `--cache` no longer write an empty file when a finding holds a byte that is not UTF-8 (a message, a file name, or the code line of an app's own check in a Latin-1 file). The byte becomes U+FFFD.
+
 ## [0.4.2] - 2026-12-05
 
 ### Added
