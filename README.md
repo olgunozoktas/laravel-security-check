@@ -13,7 +13,7 @@ Fast, zero-AI static & runtime security checks for **Laravel, PHP, Database, Liv
 
 ## Highlights
 
-- **104 calibrated checks** across 7 groups: `config` (14), `database` (11), `code` (39), `livewire` (15), `alpine` (4), `frontend` (18), and `dependencies` (3) — including Filament, Octane, Horizon/Telescope/Pulse, GraphQL, multi-tenancy, and backup storage security.
+- **105 calibrated checks** across 7 groups: `config` (14), `database` (11), `code` (40), `livewire` (15), `alpine` (4), `frontend` (18), and `dependencies` (3) — including Filament, Octane, Horizon/Telescope/Pulse, GraphQL, multi-tenancy, and backup storage security.
 - **Single-pass Visitor engine + `--cache`**: file checks share one hot scan pass per file with a bounded 16 MB memory cap, raw-text pre-filtering, one PHP tokenizer pass per file, one directory walk per root folder, the PCRE JIT turned on for the scan, and SHA-1 per-file `ResultCache` (`--cache`) for sub-second repeat runs. A cold scan of a 3,097-file app takes about 1.4 s (see [`docs/taint-and-architecture.md`](docs/taint-and-architecture.md)).
 - **1-hop intra-method taint tracking**: tracks variables assigned from HTTP request inputs across lines (`$url = $request->input('url'); Http::get($url);`) while clearing taint on `match`, `in_array`, `basename`, `realpath`, `(int)`, and `$request->validated()`.
 - **Comment & string-literal aware**: PHP `token_get_all` masking, Blade `{{-- ... --}}` stripping, and a JS/TS/JSX/Vue/Svelte lexer prevent false findings on comments and docs strings — and ensure commented-out authorization calls never silence real holes.
@@ -30,7 +30,7 @@ composer require --dev olgunozoktas/laravel-security-check
 ## Usage
 
 ```bash
-php artisan security:check                                       # run all 104 checks
+php artisan security:check                                       # run all 105 checks
 php artisan security:check --strict                              # strict mode + ignore-reason enforcement
 php artisan security:check --only=database,code --fail-on=high   # narrow by group or check name
 php artisan security:check --except=dependencies                 # exclude groups or checks
@@ -116,7 +116,7 @@ protected $guarded = [];
 <div dangerouslySetInnerHTML={{ __html: iconSvg }} />
 ```
 
-## The checks (104 total)
+## The checks (105 total)
 
 | Group | Check | CWE | What it finds |
 |---|---|---|---|
@@ -137,6 +137,7 @@ protected $guarded = [];
 | `code` | `horizon-telescope-auth` | CWE-862 | `Horizon::auth()`, `Telescope::auth()`, or `viewHorizon`/`viewTelescope`/`viewPulse` gates unconditionally returning `true`. |
 | `code` | `insecure-tls` | CWE-295 | Disabled TLS verification (`Http::withoutVerifying()`, `CURLOPT_SSL_VERIFYPEER => false`, `'verify' => false`, `'verify_peer' => false`). |
 | `code` | `login-throttle` | CWE-307 | A `POST /login` or `two-factor-challenge` route without rate limiting. A `RateLimiter` call counts only in login code. |
+| `code` | `missing-authorization` | CWE-639 | A `PUT`, `PATCH` or `DELETE` route behind `auth` with a model in its URI (`/posts/{post}`) whose route, controller, action (and its `$this->` helpers, two levels deep), form request and model check no authorization: no `can:`/role/permission middleware, `scopeBindings()`, `authorize()`, `Gate::`, `->can()`, `abort_if`/`abort_unless`, owner compare with the signed-in user, query through the user, form request `authorize()` other than `return true`, or tenant/user global scope. Medium; Low when the app has no `register` route. |
 | `code` | `mass-assignment` | CWE-915 | `$guarded = []`, `Model::unguard()`, or writing `$request->all()`/`$request->input()` directly into a model. |
 | `code` | `non-expiring-signed-url` | CWE-613 | Permanent `URL::signedRoute()` used for auth, magic-login, verification, reset, invite, impersonate, download or billing flows instead of `URL::temporarySignedRoute()`. |
 | `code` | `octane-state-leak` | CWE-362 | Laravel Octane container singletons capturing `$app['request']`/`Auth::user()`, or mutable static properties holding per-request user/tenant state. |

@@ -3,6 +3,7 @@
 Created: 2026-12-04 02:01:52
 Priority: **P3** (a new heuristic check; it needs care to keep false findings low)
 GitHub Issue: [#25](https://github.com/olgunozoktas/laravel-security-check/issues/25)
+Done: 2026-12-05 — built with tests on branch `feat/missing-authorization` (PR to `dev`); ships in v0.4.2. On 5 Laravel applications the check read 26 update or destroy actions behind `auth` with a bound model (each other route had a guard middleware or no `auth`): 24 have an authorization shape, 2 give a finding. Both are read by hand: true (no check), in an application with no `register` route, so they are Low. A first run gave 4 false findings (an owner check in a `$this->` helper); the check now reads helpers two levels deep. False findings: 0 of 2.
 Tags: back-end, security, idea, go
 Approved: 2026-12-05 (the owner's go)
 Group: Code checks
@@ -28,15 +29,15 @@ its controller method, and report the method when neither the route nor the meth
 
 ## Items
 
-- [ ] **Write `src/Checks/Code/MissingAuthorization.php`:** walk the router's `PUT`/`PATCH`/`DELETE` routes with a model
+- [x] **Write `src/Checks/Code/MissingAuthorization.php`:** walk the router's `PUT`/`PATCH`/`DELETE` routes with a model
   parameter (`{post}`); skip a route with `can:`, `signed` or a role/permission middleware.
-- [ ] **Read the controller method body** (reflection, then the file): accept `$this->authorize(`, `Gate::`,
+- [x] **Read the controller method body** (reflection, then the file): accept `$this->authorize(`, `Gate::`,
   `->can(`/`->cannot(`, `abort_if`/`abort_unless`, `->authorizeResource(` in the constructor, `#[Can]`/`#[Authorize]`
   attributes, a compare with the user's id, or a scoped query (`$request->user()->posts()->findOrFail(`).
-- [ ] **Read a type-hinted form request:** accept its `authorize()` when it returns something other than `true`.
-- [ ] **Report Medium** with the route URI and the method; add the `SecurityStandards` entry (CWE-639), the README
+- [x] **Read a type-hinted form request:** accept its `authorize()` when it returns something other than `true`.
+- [x] **Report Medium** with the route URI and the method; add the `SecurityStandards` entry (CWE-639), the README
   row and count, and the CHANGELOG line.
-- [ ] **Add tests** in a new `tests/MissingAuthorizationTest.php`: each accepted shape gives no finding; a bare
+- [x] **Add tests** in a new `tests/MissingAuthorizationTest.php`: each accepted shape gives no finding; a bare
   `$post->update($request->validated())` gives one.
 
 ## Acceptance
