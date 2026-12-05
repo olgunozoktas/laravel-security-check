@@ -1,0 +1,8 @@
+# missing-authorization: new check for update and destroy actions with no authorization
+
+Date: 2026-12-05 09:42 +0200. Agent: claude.
+
+- **What changed:** New check src/Checks/Code/MissingAuthorization.php (code group, CWE-639; 104 -> 105 checks). It reads each PUT, PATCH or DELETE route behind auth with an Eloquent model bound by name in the URI and a controller in the app (not vendor). It reports the action (file and line of the method) when none of these authorizes: a route middleware (can:, signed, abilities, role, permission, admin, owner, policy, gate, staff, moderator, authorize), scopeBindings(), the controller constructor or static middleware(), a method attribute (Can, Authorize, Gate, Middleware with can:), the action body or its $this-> helpers two levels deep (authorize*(), ensure/check/verify/assert*Own|Access|Permission|Can|Belong|Allowed|Member|Team|Tenant*(), ->guardX(), Gate::, ->can()/cannot()/cant()/tokenCan(), abort_if/abort_unless, abort(403), an owner compare with the signed-in user, a query through the user), a form request authorize() that is not 'return true', or a global scope on the model. Medium; Low when the app has no POST register route. One finding per action.
+- **The command:** `php artisan security:check --only=missing-authorization; vendor/bin/pest tests/MissingAuthorizationTest.php`
+- **When to run it:** after a change to the routes or to a controller action that changes a record
+- **What it must never do:** never report a route with no auth (unprotected-routes reports it); never read a controller in vendor; never accept abort(404) alone or the user only as a written value as authorization
