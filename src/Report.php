@@ -26,6 +26,7 @@ final class Report
      * @param  list<string>  $skipped
      * @param  array<string, float>  $timings  check name => its own cumulative ms (no shared reads or views)
      * @param  array{lists?: float, reads?: float, tokenizer?: float}  $shared  ms of the shared file lists, reads and views
+     * @param  array{reads?: array<string, int>, tokenizer?: array<string, int>}  $sharedCounts  check that asked first => count
      */
     public function __construct(
         private readonly array $findings,
@@ -41,6 +42,7 @@ final class Report
         private readonly int $cacheHits = 0,
         private readonly int $cacheMisses = 0,
         private readonly array $shared = [],
+        private readonly array $sharedCounts = [],
     ) {}
 
     /** @return list<Finding> */
@@ -111,6 +113,24 @@ final class Report
         ];
     }
 
+    /**
+     * How many files were read and how many views were built, and for each check how many it was the first to ask for
+     * (largest first; `(file lists)` is the work of `applies()` and the file lists before the checks run).
+     *
+     * @return array{reads: array{count: int, first: array<string, int>}, tokenizer: array{count: int, first: array<string, int>}}
+     */
+    public function sharedCounts(): array
+    {
+        $out = [];
+        foreach (['reads', 'tokenizer'] as $kind) {
+            $first = $this->sharedCounts[$kind] ?? [];
+            arsort($first);
+            $out[$kind] = ['count' => array_sum($first), 'first' => $first];
+        }
+
+        return $out;
+    }
+
     public function cacheHits(): int
     {
         return $this->cacheHits;
@@ -137,8 +157,9 @@ final class Report
         if ($this->shared !== []) {
             $shared = $this->sharedMs();
             $lines[] = sprintf('  %-34s %7.2f ms', '(file lists)', $shared['lists']);
-            $lines[] = sprintf('  %-34s %7.2f ms', '(file reads)', $shared['reads']);
-            $lines[] = sprintf('  %-34s %7.2f ms', '(tokenizer)', $shared['tokenizer']);
+            $counts = $this->sharedCounts !== [] ? $this->sharedCounts() : null;
+            $lines[] = sprintf('  %-34s %7.2f ms', '(file reads)', $shared['reads']).self::countText($counts['reads'] ?? null, 'files');
+            $lines[] = sprintf('  %-34s %7.2f ms', '(tokenizer)', $shared['tokenizer']).self::countText($counts['tokenizer'] ?? null, 'views');
         }
         $top = array_slice($this->timings, 0, $limit, true);
         foreach ($top as $name => $ms) {
@@ -146,6 +167,24 @@ final class Report
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * `  3880 files; first asked by: secrets-in-code 2100, raw-sql 900, path-traversal 300` (the top 3), or '' with no counts.
+     *
+     * @param  array{count: int, first: array<string, int>}|null  $counts
+     */
+    private static function countText(?array $counts, string $unit): string
+    {
+        if ($counts === null) {
+            return '';
+        }
+        $top = [];
+        foreach (array_slice($counts['first'], 0, 3, true) as $asker => $count) {
+            $top[] = $asker.' '.$count;
+        }
+
+        return sprintf('  %d %s', $counts['count'], $unit).($top === [] ? '' : '; first asked by: '.implode(', ', $top));
     }
 
     /** @return array<string, int> */

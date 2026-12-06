@@ -3,7 +3,8 @@
 Created: 2026-12-06 02:07:36
 Priority: **P3** (a measurement tool; it points the next speed work at the right check)
 GitHub Issue: [#55](https://github.com/olgunozoktas/laravel-security-check/issues/55)
-Tags: back-end, idea
+Tags: back-end, idea, go
+Approved: 2026-12-06 (the owner's go)
 Group: Engine
 Need: measured 2026-12-06 02:07 +0200 with `php bin/security-check <app> --offline --json` (one run each; `shared_ms` and `duration_ms` of the same run): on Laravel apps of 3,880, 2,551 and 3,100 files, `reads` + `tokenizer` are 2,149 of 4,317 ms (50%), 922 of 1,782 ms (52%) and 1,113 of 2,305 ms (48%). The machine had much swap in use, so the ms are high; the shares are the point. The profile does not say how many files each view built, or which check asked for it first, so it does not show which check gate to make tighter.
 Status legend: `- [ ]` = to do, `- [x]` = implemented
