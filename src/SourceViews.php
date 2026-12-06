@@ -37,11 +37,8 @@ final class SourceViews
 
     private int $cacheBytes = 0;
 
-    /** Nanoseconds of shared work that the first check to ask for a view pays: file reads. */
-    private int $readNs = 0;
-
-    /** Nanoseconds of shared work: the PHP tokenizer pass, the Blade and JS comment masks, the taint map, the comments. */
-    private int $tokenizerNs = 0;
+    /** The time and the counts of the reads and views, and the check that asked first (`--profile`). */
+    private readonly SharedWork $work;
 
     /** Single-file hot caches keep peak memory low while the Visitor checks one file across all checks. */
     private ?string $lastRawFile = null;
@@ -77,7 +74,10 @@ final class SourceViews
     /** @var array<string, list<int>> */
     private array $backtickLines = [];
 
-    public function __construct(private readonly string $base) {}
+    public function __construct(private readonly string $base)
+    {
+        $this->work = new SharedWork();
+    }
 
     public function text(string $relative): string
     {
@@ -87,7 +87,7 @@ final class SourceViews
         }
         $t0 = hrtime(true);
         $content = (string) @file_get_contents($this->base.'/'.$relative);
-        $this->readNs += hrtime(true) - $t0;
+        $this->work->read($t0);
         $this->remember($this->texts, $relative, $content);
 
         return $content;
@@ -160,7 +160,7 @@ final class SourceViews
         $lines = $this->phpLines($relative);
         $t0 = hrtime(true);
         $this->lastTaintMap = TaintTracker::taintMap($lines);
-        $this->tokenizerNs += hrtime(true) - $t0;
+        $this->work->view($t0);
 
         return $this->lastTaintMap;
     }
@@ -202,7 +202,7 @@ final class SourceViews
         $text = $this->text($relative);
         $t0 = hrtime(true);
         $views = SourceMasker::scanPhp($text);
-        $this->tokenizerNs += hrtime(true) - $t0;
+        $this->work->view($t0);
         if (! isset($this->phpTexts[$relative])) {
             $this->remember($this->phpTexts, $relative, $views[0]);
         }
@@ -234,7 +234,7 @@ final class SourceViews
         $text = $this->text($relative);
         $t0 = hrtime(true);
         $masked = SourceMasker::stripBladeComments($text);
-        $this->tokenizerNs += hrtime(true) - $t0;
+        $this->work->view($t0);
         $this->remember($this->bladeTexts, $relative, $masked);
 
         return $masked;
@@ -261,7 +261,7 @@ final class SourceViews
         $text = $this->text($relative);
         $t0 = hrtime(true);
         $masked = SourceMasker::stripJsComments($text, $sfc);
-        $this->tokenizerNs += hrtime(true) - $t0;
+        $this->work->view($t0);
         $this->remember($this->jsTexts, $relative, $masked);
 
         return $masked;
@@ -291,21 +291,27 @@ final class SourceViews
         $text = $this->text($relative);
         $t0 = hrtime(true);
         $this->comments[$relative] = SourceMasker::commentsByLine($relative, $text);
-        $this->tokenizerNs += hrtime(true) - $t0;
+        $this->work->view($t0);
 
         return $this->comments[$relative];
     }
 
-    /** All shared nanoseconds so far (reads + tokenizer): `CheckRegistry` subtracts their growth from a check's time. */
+    /** The shared reads and views of this scan: their time, their counts and the check that asked first. */
+    public function sharedWork(): SharedWork
+    {
+        return $this->work;
+    }
+
+    /** All shared nanoseconds so far (reads + tokenizer). */
     public function sharedNs(): int
     {
-        return $this->readNs + $this->tokenizerNs;
+        return $this->work->totalNs();
     }
 
     /** @return array{reads: int, tokenizer: int} shared nanoseconds so far, by kind */
     public function sharedTimes(): array
     {
-        return ['reads' => $this->readNs, 'tokenizer' => $this->tokenizerNs];
+        return $this->work->times();
     }
 
     /** Mark a file as inspected (used on ResultCache hits so files_read stays honest). */
