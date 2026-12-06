@@ -157,6 +157,9 @@ final class SourceFiles
     /** How many unique files the checks read. */
     public function count(): int { return $this->views->count(); }
 
+    /** The shared reads and views of this scan (see `SharedWork`). */
+    public function sharedWork(): SharedWork { return $this->views->sharedWork(); }
+
     /** All shared nanoseconds so far: file reads and parsed views (see `SourceViews::sharedNs()`). */
     public function sharedNs(): int { return $this->views->sharedNs(); }
 

@@ -91,5 +91,18 @@ no cost. So `--profile` prints that shared work as three lines of its own, befor
 - `(file reads)`: the reads of the source files.
 - `(tokenizer)`: the parsed views: the one PHP tokenizer pass, the Blade and JS comment masks, and the taint map.
 
+The `(file reads)` and `(tokenizer)` lines also give the number of file reads and of views built, and the 3 checks
+that asked first for the most of them. A file that the 16 MB view cache let go is read again, so the reads can be more
+than the files. For example, on a Laravel app of 3,884 files:
+
+```
+  (file reads)                        192.42 ms  11789 reads; first asked by: login-throttle 3378, file-upload-config 3368, client-file-name 2283
+  (tokenizer)                         374.65 ms  4598 views; first asked by: command-injection 1615, blade-in-alpine-expression 1053, dynamic-sql-identifiers 382
+```
+
+A check that asks first for many views is the check to give a cheaper gate (a `str_contains()` test before the view).
+`(file lists)` in that list is the work of `applies()` and the file lists, before the checks run.
+
 Each check line holds only the work of that check. With `--format=json`, the report has the same three values in
-`shared_ms` (`lists`, `reads`, `tokenizer`).
+`shared_ms` (`lists`, `reads`, `tokenizer`), and the counts in `shared_files`
+(`{"reads": {"count": 11789, "first": {"login-throttle": 3378, ...}}, "tokenizer": {...}}`).

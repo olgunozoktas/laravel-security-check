@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-06
+
+### Changed
+- `--profile` gives the number of file reads and views built on the `(file reads)` and `(tokenizer)` lines, and the 3 checks that asked first for the most of them (`(file lists)` is the work of `applies()`). A check that asks first for many views is the check to give a cheaper gate. `--format=json` gets the counts in a new `shared_files` key; `shared_ms` does not change. The findings and the scan time do not change.
+
 ## [0.4.3] - 2026-12-06
 
 ### Changed

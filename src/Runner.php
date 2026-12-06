@@ -83,6 +83,7 @@ final class Runner
             $cache?->hits() ?? 0,
             $cache?->misses() ?? 0,
             $this->registry->lastShared(),
+            $this->registry->lastSharedCounts(),
         );
     }
 
