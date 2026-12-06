@@ -210,7 +210,7 @@ it('prints the count and the top 3 first askers on the shared lines, and shared_
     ]);
 
     $lines = explode("\n", $report->profileText());
-    expect($lines[3])->toMatch('/^  \(file reads\) +2\.00 ms  66 files; first asked by: a 40, \(file lists\) 20, c 5$/')
+    expect($lines[3])->toMatch('/^  \(file reads\) +2\.00 ms  66 reads; first asked by: a 40, \(file lists\) 20, c 5$/')
         ->and($lines[4])->toMatch('/^  \(tokenizer\) +3\.00 ms  7 views; first asked by: a 7$/');
 
     expect(json_decode($report->json(), true)['shared_files'])->toBe([
@@ -239,7 +239,7 @@ it('gives the counts of the run to the report', function () {
     expect($counted['reads'])->toBe(['count' => 1, 'first' => ['raw-sql' => 1]])
         ->and($counted['tokenizer']['count'])->toBeGreaterThan(0)
         ->and(array_keys($counted['tokenizer']['first']))->toBe(['raw-sql'])
-        ->and($report->profileText())->toContain('1 files; first asked by: raw-sql 1');
+        ->and($report->profileText())->toContain('1 reads; first asked by: raw-sql 1');
 });
 
 it('keeps the cache key of a file: the names of its checks in run order', function () {

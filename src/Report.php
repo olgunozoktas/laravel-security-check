@@ -114,8 +114,9 @@ final class Report
     }
 
     /**
-     * How many files were read and how many views were built, and for each check how many it was the first to ask for
-     * (largest first; `(file lists)` is the work of `applies()` and the file lists before the checks run).
+     * How many file reads and views there were, and for each check how many it was the first to ask for (largest first;
+     * `(file lists)` is the work of `applies()` and the file lists before the checks run). A file that the view cache let
+     * go is read again, so the reads can be more than the files.
      *
      * @return array{reads: array{count: int, first: array<string, int>}, tokenizer: array{count: int, first: array<string, int>}}
      */
@@ -158,7 +159,7 @@ final class Report
             $shared = $this->sharedMs();
             $lines[] = sprintf('  %-34s %7.2f ms', '(file lists)', $shared['lists']);
             $counts = $this->sharedCounts !== [] ? $this->sharedCounts() : null;
-            $lines[] = sprintf('  %-34s %7.2f ms', '(file reads)', $shared['reads']).self::countText($counts['reads'] ?? null, 'files');
+            $lines[] = sprintf('  %-34s %7.2f ms', '(file reads)', $shared['reads']).self::countText($counts['reads'] ?? null, 'reads');
             $lines[] = sprintf('  %-34s %7.2f ms', '(tokenizer)', $shared['tokenizer']).self::countText($counts['tokenizer'] ?? null, 'views');
         }
         $top = array_slice($this->timings, 0, $limit, true);
@@ -170,7 +171,7 @@ final class Report
     }
 
     /**
-     * `  3880 files; first asked by: secrets-in-code 2100, raw-sql 900, path-traversal 300` (the top 3), or '' with no counts.
+     * `  3880 reads; first asked by: secrets-in-code 2100, raw-sql 900, path-traversal 300` (the top 3), or '' with no counts.
      *
      * @param  array{count: int, first: array<string, int>}|null  $counts
      */
