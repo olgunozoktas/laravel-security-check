@@ -82,6 +82,7 @@ final class Runner
             $this->registry->lastTimings(),
             $cache?->hits() ?? 0,
             $cache?->misses() ?? 0,
+            $this->registry->lastShared(),
         );
     }
 

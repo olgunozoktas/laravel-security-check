@@ -157,6 +157,12 @@ final class SourceFiles
     /** How many unique files the checks read. */
     public function count(): int { return $this->views->count(); }
 
+    /** All shared nanoseconds so far: file reads and parsed views (see `SourceViews::sharedNs()`). */
+    public function sharedNs(): int { return $this->views->sharedNs(); }
+
+    /** @return array{reads: int, tokenizer: int} */
+    public function sharedTimes(): array { return $this->views->sharedTimes(); }
+
     /**
      * @param  list<string>  $files
      * @return list<array{0: string, 1: int, 2: string}>

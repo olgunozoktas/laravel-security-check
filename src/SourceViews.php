@@ -37,6 +37,12 @@ final class SourceViews
 
     private int $cacheBytes = 0;
 
+    /** Nanoseconds of shared work that the first check to ask for a view pays: file reads. */
+    private int $readNs = 0;
+
+    /** Nanoseconds of shared work: the PHP tokenizer pass, the Blade and JS comment masks, the taint map, the comments. */
+    private int $tokenizerNs = 0;
+
     /** Single-file hot caches keep peak memory low while the Visitor checks one file across all checks. */
     private ?string $lastRawFile = null;
 
@@ -79,7 +85,9 @@ final class SourceViews
         if (isset($this->texts[$relative])) {
             return $this->texts[$relative];
         }
+        $t0 = hrtime(true);
         $content = (string) @file_get_contents($this->base.'/'.$relative);
+        $this->readNs += hrtime(true) - $t0;
         $this->remember($this->texts, $relative, $content);
 
         return $content;
@@ -149,7 +157,12 @@ final class SourceViews
         }
         $this->lastTaintFile = $relative;
 
-        return $this->lastTaintMap = TaintTracker::taintMap($this->phpLines($relative));
+        $lines = $this->phpLines($relative);
+        $t0 = hrtime(true);
+        $this->lastTaintMap = TaintTracker::taintMap($lines);
+        $this->tokenizerNs += hrtime(true) - $t0;
+
+        return $this->lastTaintMap;
     }
 
     /** PHP source with comments AND plain string literal interiors stripped (quotes and line numbers preserved). */
@@ -186,7 +199,10 @@ final class SourceViews
      */
     private function scanPhp(string $relative): array
     {
-        $views = SourceMasker::scanPhp($this->text($relative));
+        $text = $this->text($relative);
+        $t0 = hrtime(true);
+        $views = SourceMasker::scanPhp($text);
+        $this->tokenizerNs += hrtime(true) - $t0;
         if (! isset($this->phpTexts[$relative])) {
             $this->remember($this->phpTexts, $relative, $views[0]);
         }
@@ -215,7 +231,10 @@ final class SourceViews
         if (isset($this->bladeTexts[$relative])) {
             return $this->bladeTexts[$relative];
         }
-        $masked = SourceMasker::stripBladeComments($this->text($relative));
+        $text = $this->text($relative);
+        $t0 = hrtime(true);
+        $masked = SourceMasker::stripBladeComments($text);
+        $this->tokenizerNs += hrtime(true) - $t0;
         $this->remember($this->bladeTexts, $relative, $masked);
 
         return $masked;
@@ -239,7 +258,10 @@ final class SourceViews
             return $this->jsTexts[$relative];
         }
         $sfc = str_ends_with($relative, '.vue') || str_ends_with($relative, '.svelte');
-        $masked = SourceMasker::stripJsComments($this->text($relative), $sfc);
+        $text = $this->text($relative);
+        $t0 = hrtime(true);
+        $masked = SourceMasker::stripJsComments($text, $sfc);
+        $this->tokenizerNs += hrtime(true) - $t0;
         $this->remember($this->jsTexts, $relative, $masked);
 
         return $masked;
@@ -263,7 +285,27 @@ final class SourceViews
      */
     public function commentsByLine(string $relative): array
     {
-        return $this->comments[$relative] ??= SourceMasker::commentsByLine($relative, $this->text($relative));
+        if (isset($this->comments[$relative])) {
+            return $this->comments[$relative];
+        }
+        $text = $this->text($relative);
+        $t0 = hrtime(true);
+        $this->comments[$relative] = SourceMasker::commentsByLine($relative, $text);
+        $this->tokenizerNs += hrtime(true) - $t0;
+
+        return $this->comments[$relative];
+    }
+
+    /** All shared nanoseconds so far (reads + tokenizer): `CheckRegistry` subtracts their growth from a check's time. */
+    public function sharedNs(): int
+    {
+        return $this->readNs + $this->tokenizerNs;
+    }
+
+    /** @return array{reads: int, tokenizer: int} shared nanoseconds so far, by kind */
+    public function sharedTimes(): array
+    {
+        return ['reads' => $this->readNs, 'tokenizer' => $this->tokenizerNs];
     }
 
     /** Mark a file as inspected (used on ResultCache hits so files_read stays honest). */
