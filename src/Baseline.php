@@ -66,7 +66,7 @@ final class Baseline
             'version' => 1,
             'generated_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'entries' => $entries,
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
     }
 
     public static function fingerprint(Finding $finding): string
