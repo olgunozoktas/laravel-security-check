@@ -112,4 +112,4 @@ Cache `storage/framework/cache/security-check.json` between CI runs with `action
 php artisan security:check --strict --offline --cache --profile
 ```
 
-When `--format` is `json`, `sarif`, or `junit`, `--profile` writes timing and cache hit/miss stats to `STDERR` so `STDOUT` stays valid machine output.
+When `--format` is `json`, `sarif`, or `junit`, `--profile` writes timing and cache hit/miss stats to `STDERR` so `STDOUT` stays valid machine output. The profile prints the shared work (`(file lists)`, `(file reads)`, `(tokenizer)`) as its own lines, and each check line holds only the work of that check; the JSON report has the same values in `shared_ms`.

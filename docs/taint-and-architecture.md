@@ -83,3 +83,13 @@ Measured on a 3,091-file production Laravel application (PHP 8.4, `--offline --j
 | One tokenizer pass, folder walk cache, check gates, JIT for the scan, fast JS lexer (cold) | 100 | 3,097 | `1,393 ms` | **2.6x faster**, the same findings, max RSS 117 MB |
 
 Use `--profile` on your own repository to inspect cache hits/misses and the top 15 slowest checks.
+
+The first check that asks for a file pays to list, read and tokenize it, and every later check gets the cached view at
+no cost. So `--profile` prints that shared work as three lines of its own, before the check lines:
+
+- `(file lists)`: the folder walk and `applies()` of each check, before the checks run.
+- `(file reads)`: the reads of the source files.
+- `(tokenizer)`: the parsed views: the one PHP tokenizer pass, the Blade and JS comment masks, and the taint map.
+
+Each check line holds only the work of that check. With `--format=json`, the report has the same three values in
+`shared_ms` (`lists`, `reads`, `tokenizer`).

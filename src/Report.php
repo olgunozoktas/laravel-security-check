@@ -24,7 +24,8 @@ final class Report
     /**
      * @param  list<Finding>  $findings
      * @param  list<string>  $skipped
-     * @param  array<string, float>  $timings  check name => cumulative elapsed ms
+     * @param  array<string, float>  $timings  check name => its own cumulative ms (no shared reads or views)
+     * @param  array{lists?: float, reads?: float, tokenizer?: float}  $shared  ms of the shared file lists, reads and views
      */
     public function __construct(
         private readonly array $findings,
@@ -39,6 +40,7 @@ final class Report
         private readonly array $timings = [],
         private readonly int $cacheHits = 0,
         private readonly int $cacheMisses = 0,
+        private readonly array $shared = [],
     ) {}
 
     /** @return list<Finding> */
@@ -94,6 +96,21 @@ final class Report
         return $this->timings;
     }
 
+    /**
+     * The ms of the shared work that no check line holds: the file lists (and `applies()`), the file reads, and the
+     * parsed views (the PHP tokenizer pass, the Blade and JS comment masks, the taint map).
+     *
+     * @return array{lists: float, reads: float, tokenizer: float}
+     */
+    public function sharedMs(): array
+    {
+        return [
+            'lists' => (float) ($this->shared['lists'] ?? 0.0),
+            'reads' => (float) ($this->shared['reads'] ?? 0.0),
+            'tokenizer' => (float) ($this->shared['tokenizer'] ?? 0.0),
+        ];
+    }
+
     public function cacheHits(): int
     {
         return $this->cacheHits;
@@ -117,6 +134,12 @@ final class Report
                 $this->cacheMisses,
             ),
         ];
+        if ($this->shared !== []) {
+            $shared = $this->sharedMs();
+            $lines[] = sprintf('  %-34s %7.2f ms', '(file lists)', $shared['lists']);
+            $lines[] = sprintf('  %-34s %7.2f ms', '(file reads)', $shared['reads']);
+            $lines[] = sprintf('  %-34s %7.2f ms', '(tokenizer)', $shared['tokenizer']);
+        }
         $top = array_slice($this->timings, 0, $limit, true);
         foreach ($top as $name => $ms) {
             $lines[] = sprintf('  %-34s %7.2f ms', $name, $ms);

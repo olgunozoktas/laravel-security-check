@@ -22,6 +22,7 @@ final class JsonFormatter implements ReportFormatter
             'stale_baseline' => $report->staleBaseline(),
             'cache' => ['hits' => $report->cacheHits(), 'misses' => $report->cacheMisses()],
             'duration_ms' => $report->durationMs(),
+            'shared_ms' => $report->sharedMs(),
             'skipped' => $report->skipped(),
             'counts' => $report->counts(),
             'findings' => array_map(static function (Finding $f): array {

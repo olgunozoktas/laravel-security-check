@@ -22,10 +22,24 @@ final class CheckRegistry
     /** @var array<string, float> check name => cumulative elapsed ms from the most recent run() */
     private array $lastTimings = [];
 
-    /** @return array<string, float> */
+    /** @var array{lists: float, reads: float, tokenizer: float} shared ms of the most recent run() */
+    private array $lastShared = ['lists' => 0.0, 'reads' => 0.0, 'tokenizer' => 0.0];
+
+    /** @return array<string, float> check name => its own ms (the shared file reads and views are not in it) */
     public function lastTimings(): array
     {
         return $this->lastTimings;
+    }
+
+    /**
+     * The shared work of the most recent run(), in ms: the file lists and `applies()` before the checks run, the file
+     * reads, and the parsed views (tokenizer, comment masks, taint map).
+     *
+     * @return array{lists: float, reads: float, tokenizer: float}
+     */
+    public function lastShared(): array
+    {
+        return $this->lastShared;
     }
 
     /** @return list<Check> */
@@ -88,6 +102,11 @@ final class CheckRegistry
         $skipped = [];
         /** @var array<string, float> $timingsNs */
         $timingsNs = [];
+        // A check's time leaves out the shared work that it was the first to ask for (the file lists, the file reads and
+        // the parsed views): SourceViews counts the reads and views, and `--profile` prints each kind as its own line.
+        $files = $context->files;
+        $sharedStart = $files->sharedTimes();
+        $listStart = hrtime(true);
         /** @var array<string, list<FileCheck>> $fileBuckets */
         $fileBuckets = [];
         /** @var list<PostFileCheck> $postFileChecks */
@@ -127,6 +146,8 @@ final class CheckRegistry
             }
         }
 
+        $listsNs = (hrtime(true) - $listStart) - ($files->sharedNs() - $sharedStart['reads'] - $sharedStart['tokenizer']);
+
         // Visitor pass: visit each file once across all FileChecks while its raw/masked/taint views stay hot in memory.
         ksort($fileBuckets);
         foreach ($fileBuckets as $file => $fileChecks) {
@@ -144,15 +165,21 @@ final class CheckRegistry
             }
 
             $fileFindings = [];
+            // One clock read and one shared read per check: the end of one check is the start of the next.
+            $t0 = hrtime(true);
+            $s0 = $files->sharedNs();
             foreach ($fileChecks as $check) {
-                $t0 = hrtime(true);
                 try {
                     array_push($fileFindings, ...$check->checkFile($file, $context));
                 } catch (Throwable $e) {
                     $fileFindings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.', $file);
                 }
+                $t1 = hrtime(true);
+                $s1 = $files->sharedNs();
                 $name = $check->name();
-                $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
+                $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + ($t1 - $t0) - ($s1 - $s0);
+                $t0 = $t1;
+                $s0 = $s1;
             }
             if ($cache !== null && $fileHash !== '') {
                 $cache->put($file, $fileHash, $checksKey, $fileFindings);
@@ -167,29 +194,37 @@ final class CheckRegistry
         // Repository-wide post-file passes (for example git tracked secrets in SecretsInCode).
         foreach ($postFileChecks as $check) {
             $t0 = hrtime(true);
+            $s0 = $files->sharedNs();
             try {
                 array_push($findings, ...$check->runGlobal($context));
             } catch (Throwable $e) {
                 $findings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.');
             }
             $name = $check->name();
-            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
+            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0) - ($files->sharedNs() - $s0);
         }
 
         // Non-file checks (config, routes, composer/npm audit).
         foreach ($otherChecks as $check) {
             $t0 = hrtime(true);
+            $s0 = $files->sharedNs();
             try {
                 array_push($findings, ...$check->run($context));
             } catch (Throwable $e) {
                 $findings[] = new Finding($check->name(), Severity::Medium, 'The check failed: '.$e->getMessage(), 'Report it; this check did not run, so it proves nothing.');
             }
             $name = $check->name();
-            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0);
+            $timingsNs[$name] = ($timingsNs[$name] ?? 0.0) + (hrtime(true) - $t0) - ($files->sharedNs() - $s0);
         }
 
         arsort($timingsNs);
         $this->lastTimings = array_map(static fn (float $ns): float => round($ns / 1_000_000, 2), $timingsNs);
+        $sharedEnd = $files->sharedTimes();
+        $this->lastShared = [
+            'lists' => round($listsNs / 1_000_000, 2),
+            'reads' => round(($sharedEnd['reads'] - $sharedStart['reads']) / 1_000_000, 2),
+            'tokenizer' => round(($sharedEnd['tokenizer'] - $sharedStart['tokenizer']) / 1_000_000, 2),
+        ];
 
         usort($findings, static fn (Finding $a, Finding $b): int => [$b->severity->rank(), $a->check, $a->file ?? '', $a->line ?? 0] <=> [$a->severity->rank(), $b->check, $b->file ?? '', $b->line ?? 0]);
 

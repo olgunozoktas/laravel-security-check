@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Changed
+- `--profile` prints the shared work as three lines of its own: `(file lists)`, `(file reads)` and `(tokenizer)` (the PHP tokenizer pass, the Blade and JS comment masks, the taint map). Before, the first check that asked for a file got the time to list, read and tokenize it, so the top check of a profile could be one that costs almost nothing (one check went from about 230 ms to about 25 ms on a 3,880-file app). `--format=json` gets the same values in `shared_ms` (`lists`, `reads`, `tokenizer`). The findings and the scan time do not change.
 - The zip that Composer installs no longer holds `tests/`, `docs/backlog/`, `docs/changes/`, `.github/`, `phpunit.xml` and the agent files (`.gitattributes` `export-ignore`): 345 KB to about 243 KB. A git clone still has every file. The test samples (fake secrets, `eval(` calls) no longer reach an app's `vendor/` folder, where secret and malware scanners can report them.
 
 ### Security

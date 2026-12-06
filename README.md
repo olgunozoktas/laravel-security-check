@@ -18,7 +18,7 @@ Fast, zero-AI static & runtime security checks for **Laravel, PHP, Database, Liv
 - **1-hop intra-method taint tracking**: tracks variables assigned from HTTP request inputs across lines (`$url = $request->input('url'); Http::get($url);`) while clearing taint on `match`, `in_array`, `basename`, `realpath`, `(int)`, and `$request->validated()`.
 - **Comment & string-literal aware**: PHP `token_get_all` masking, Blade `{{-- ... --}}` stripping, and a JS/TS/JSX/Vue/Svelte lexer prevent false findings on comments and docs strings — and ensure commented-out authorization calls never silence real holes.
 - **Strict mode, baselines & diff scanning**: `--strict` elevates 17 defense-in-depth checks and enables strict-only rules; `--baseline` / `--generate-baseline` lets legacy apps fail CI only on *new* regressions; `--diff=<ref>` / `--staged` scans only changed files.
-- **CWE/OWASP metadata, `--explain` & `--profile`**: inspect any check's CWE, OWASP category, vulnerable snippet, and safe fix right in your terminal (`--explain=raw-sql`), and profile slowest checks and cache hit rates (`--profile`).
+- **CWE/OWASP metadata, `--explain` & `--profile`**: inspect any check's CWE, OWASP category, vulnerable snippet, and safe fix right in your terminal (`--explain=raw-sql`), and profile slowest checks and cache hit rates (`--profile`; the shared file lists, file reads and tokenizer pass are separate lines, so each check line is the work of that check).
 - **6 CI-ready output formats**: `text`, `json`, **SARIF 2.1.0** (`--format=sarif` with CWE/OWASP tags for GitHub Code Scanning), **GitHub Actions annotations** (`--format=github`), **Markdown PR tables** (`--format=markdown`), and **JUnit XML** (`--format=junit`).
 
 ## Install
