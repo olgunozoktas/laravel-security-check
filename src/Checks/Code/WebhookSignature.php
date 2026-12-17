@@ -10,10 +10,12 @@ use Olgun\SecurityCheck\Severity;
 use ReflectionClass;
 use Throwable;
 
-/** Webhook POST routes without signature verification middleware or HMAC/SDK signature checks allow forged events. */
+/** Public inbound webhook POST/PUT/PATCH routes without signature verification middleware or HMAC/SDK signature checks allow forged events. */
 final class WebhookSignature extends BaseCheck
 {
     private const VERIFY_MW = '/webhook|signature|signed|verify|stripe|paddle|github|shopify|twilio|slack/i';
+
+    private const AUTH_MW = '/^(?:auth(?::.+)?|Illuminate\\\\Auth\\\\Middleware\\\\Authenticate(?::.+)?)$/';
 
     private const VERIFY_CODE = '/hash_equals\s*\(|constructEvent\s*\(|verifyHeader\s*\(|hasValidSignature|hash_hmac\s*\(|VerifyWebhook|WebhookSignature|verifySignature\s*\(|isValidSignature\s*\(|(?:::|->)verifies\s*\(|openssl_verify\s*\(|sodium_crypto_sign_verify/i';
 
@@ -37,16 +39,18 @@ final class WebhookSignature extends BaseCheck
             if (! str_contains(strtolower($uri), 'webhook')) {
                 continue;
             }
-            // Skip if protected by webhook/signature middleware.
+            // Skip if protected by webhook/signature middleware or user authentication
+            // (authenticated routes manage outbound webhook endpoints rather than receiving unauthenticated provider callbacks).
             $middleware = array_filter($route->gatherMiddleware(), 'is_string');
-            $hasVerifyMw = false;
+            $hasVerifyOrAuthMw = false;
             foreach ($middleware as $mw) {
-                if (preg_match(self::VERIFY_MW, $mw) === 1 && ! str_contains($mw, 'VerifyCsrfToken')) {
-                    $hasVerifyMw = true;
+                if ((preg_match(self::VERIFY_MW, $mw) === 1 && ! str_contains($mw, 'VerifyCsrfToken'))
+                    || preg_match(self::AUTH_MW, $mw) === 1) {
+                    $hasVerifyOrAuthMw = true;
                     break;
                 }
             }
-            if ($hasVerifyMw) {
+            if ($hasVerifyOrAuthMw) {
                 continue;
             }
 
