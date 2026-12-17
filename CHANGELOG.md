@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-17
+
+### Fixed
+- `webhook-signature`: authenticated outbound webhook management routes (`auth`, `auth:*`, or `Illuminate\Auth\Middleware\Authenticate` middleware) are no longer flagged as missing inbound webhook signature verification. Public unauthenticated inbound webhook routes (including `web`-only routes without `auth`) remain High findings.
+
 ## [0.4.4] - 2026-12-06
 
 ### Changed
