@@ -323,13 +323,19 @@ it('reports webhook routes whose controller has no signature verification', func
     require_once $dir.'/app/Http/Controllers/HelperVerifiedWebhookController.php';
 
     Route::post('stripe/webhook', App\Http\Controllers\UnsignedWebhookController::class);
+    Route::post('webhooks/public', App\Http\Controllers\UnsignedWebhookController::class)->middleware('web');
+    Route::post('settings/webhooks', App\Http\Controllers\UnsignedWebhookController::class)->middleware(['web', 'auth', 'verified']);
+    Route::post('api/webhooks', App\Http\Controllers\UnsignedWebhookController::class)->middleware(['auth:sanctum']);
     Route::post('github/webhook', App\Http\Controllers\SignedWebhookController::class);
     Route::post('webhooks/media', App\Http\Controllers\HelperVerifiedWebhookController::class);
 
     $check = app(Code\WebhookSignature::class);
     $found = $check->run(new Olgun\SecurityCheck\Context(app()));
     expect(array_map(static fn ($f): string => $f->severity->value.':'.$f->file, $found))
-        ->toBe(['high:app/Http/Controllers/UnsignedWebhookController.php']);
+        ->toBe([
+            'high:app/Http/Controllers/UnsignedWebhookController.php',
+            'high:app/Http/Controllers/UnsignedWebhookController.php',
+        ]);
 });
 
 it('reports Filament User missing FilamentUser::canAccessPanel() or returning true unconditionally', function () {

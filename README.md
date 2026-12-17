@@ -162,7 +162,7 @@ protected $guarded = [];
 | `code` | `weak-authorization` | CWE-863 | `loginUsingId`/`onceUsingId` from request input, unconditional `Gate::before(fn () => true)`, and `withoutMiddleware()` stripping auth/CSRF. |
 | `code` | `weak-cryptography` | CWE-327 | `md5`/`sha1` password hashing, predictable RNG (`rand`/`mt_rand`/`uniqid`) for tokens/OTPs, ECB/DES/RC4 ciphers, loose `==`/`!=` on secrets, and non-constant-time `===` on HMAC/signatures. Secret names are matched by whole word parts (`$resetToken`, `$pin`; not `$shipping`; a version nonce such as `versionNonce` is not a secret). |
 | `code` | `weak-password-rules` | CWE-521 | A new-password rule that accepts fewer than 8 characters: `min:6`, `between:4,64`, `Password::min(6)`, `new Password(6)`, or a Livewire `#[Validate]` on `$password`. Skips login forms and rule lists with a `Password` rule object. |
-| `code` | `webhook-signature` | CWE-345 | Webhook POST/PUT/PATCH routes whose controller lacks webhook signature verification middleware or HMAC/SDK signature checks. |
+| `code` | `webhook-signature` | CWE-345 | Public inbound webhook POST/PUT/PATCH routes whose controller lacks webhook signature verification middleware or HMAC/SDK signature checks. Skips authenticated outbound webhook management routes (`auth` / `auth:*` middleware). |
 | `code` | `xxe-injection` | CWE-611 | External XML entity flags (`LIBXML_NOENT`, `LIBXML_DTDLOAD`, `libxml_disable_entity_loader(false)`). |
 | `code` | `zip-slip` | CWE-22 | `ZipArchive::extractTo()` without validating archive entry names against `..` directory traversal. |
 | `config` | `app-key` | CWE-321 | Empty `APP_KEY`, or a key of the wrong length for `app.cipher` (16 bytes for AES-128, 32 for AES-256). |
