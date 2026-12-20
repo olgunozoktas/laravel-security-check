@@ -1,11 +1,11 @@
 # (idea) An Inline Ignore Cannot Reach a `scoped-route-bindings` Finding
 
 Created: 2026-12-20 00:08:25
-Priority: **P3** (an accepted finding can be hidden today only by a baseline or by `ignore_paths` for all routes; no result is wrong)
+Priority: **P3** (an accepted finding can be hidden today only by a baseline, by `ignore_paths` for all routes, or by `disabled_checks` for the whole check; no result is wrong)
 GitHub Issue: [#72](https://github.com/olgunozoktas/laravel-security-check/issues/72)
 Tags: idea, back-end, security
 Group: Code checks
-Need: read from the code on `dev` (v0.4.5) on 2026-12-20: `ScopedRouteBindings::run()` gives each finding the file `'routes'` and no line, and `IgnoreFilter::evaluateInlineIgnore()` returns `'none'` at once for a finding with no line. In one application that disables scoped bindings on purpose (the controller authorizes the child), `php artisan security:check` gave 2 Medium `scoped-route-bindings` findings that no `security-check:ignore` comment could reach.
+Need: read from the code on `dev` (v0.4.5): `ScopedRouteBindings::run()` gives each finding the file `'routes'` and no line, and `IgnoreFilter::evaluateInlineIgnore()` returns `'none'` at once for a finding with no line. So no `security-check:ignore` comment can reach a `scoped-route-bindings` finding, also for a route that disables scoped bindings on purpose because its controller authorizes the child.
 Status legend: `- [ ]` = to do, `- [x]` = implemented
 
 ## Context
@@ -13,7 +13,7 @@ Status legend: `- [ ]` = to do, `- [x]` = implemented
 A route such as this one disables scoped bindings on purpose, because the controller checks that the child belongs to the parent:
 
 ```php
-Route::put('/doctors/{doctor}/treatments/{treatment}', [DoctorTreatmentController::class, 'update'])
+Route::put('/posts/{post}/comments/{comment}', [CommentController::class, 'update'])
     ->withoutScopedBindings();
 ```
 
@@ -21,7 +21,7 @@ The check reports a Medium finding for it. That is correct as a warning. But aft
 
 - The finding has the file `routes` (no real file) and no line.
 - `IgnoreFilter::evaluateInlineIgnore()` returns `'none'` when `$finding->line` is `null`, so a comment `// security-check:ignore[scoped-route-bindings] the controller authorizes the child` above the route or above the controller method has no effect.
-- The only ways left are a baseline file, or `ignore_paths` with `routes`. The second hides every finding of every route, also a new one.
+- The only ways left are a baseline file, `ignore_paths` with `routes`, or `disabled_checks` with `scoped-route-bindings`. The second hides every finding of every route, also a new one; the third turns off the whole check.
 
 Expected: the finding names a real file and line, so that one inline ignore, with its reason, accepts one route.
 
@@ -57,4 +57,4 @@ Expected: the finding names a real file and line, so that one inline ignore, wit
 
 ## How to work on this
 
-Start with [`docs/backlog/P3-2026-12-20-000825-idea-inline-ignore-for-scoped-route-bindings.md`](P3-2026-12-20-000825-idea-inline-ignore-for-scoped-route-bindings.md), after the owner's `go`. Read `SensitiveEndpointThrottle` for the way it resolves a route's action, and reuse that code (move it to one helper when two checks need it). A change to this package gets its tests: write them, run them with `vendor/bin/pest --filter="scoped route bindings"`, and break the new place lookup once. Run `public-scan --repo laravel-security-check --head-only` before the push, and open the PR to `dev`.
+Start with [`docs/backlog/P3-2026-12-20-000825-idea-inline-ignore-for-scoped-route-bindings.md`](P3-2026-12-20-000825-idea-inline-ignore-for-scoped-route-bindings.md), after the owner's `go`. Read `SensitiveEndpointThrottle` for the way it resolves a route's action, and reuse that code (move it to one helper when two checks need it). A change to this package gets its tests: write them, run them with `vendor/bin/pest --filter="scoped route bindings"`, and break the new place lookup once. Before the push, check that no file, commit message or PR text holds a local path, a secret or the name of a private application, and open the PR to `dev`.

@@ -5,7 +5,7 @@ Priority: **P3** (a false Medium finding on safe code; a workaround exists: `sec
 GitHub Issue: [#70](https://github.com/olgunozoktas/laravel-security-check/issues/70)
 Tags: bug, back-end, security
 Group: Code checks
-Need: read from the code on `dev` (v0.4.5): `SAFE_INNER` in `src/Checks/Code/UnescapedBlade.php` knows helper calls and component bags, and no plain string. A `php artisan security:check` run gave 1 Medium finding on the first shape under Context.
+Need: read from the code on `dev` (v0.4.5): `SAFE_INNER` in `src/Checks/Code/UnescapedBlade.php` knows helper calls and component bags, and no plain string. To reproduce: put the first shape under Context in a Blade view, then run `php artisan security:check --only=unescaped-blade`: it gives 1 Medium finding.
 Status legend: `- [ ]` = to do, `- [x]` = implemented
 
 ## Context
@@ -44,7 +44,7 @@ No part of it can come from a user, but the check reports "Unescaped output … 
 ## Acceptance
 
 - `vendor/bin/pest --filter="fixed string"` passes, with a case for each row of the table (the new test name contains "fixed string").
-- The old tests that name the check pass unchanged.
+- The old tests that name the check pass unchanged: `vendor/bin/pest tests/CodeChecksTest.php tests/CheckAccuracyTest.php`.
 - The owner sees: `php artisan security:check --only=unescaped-blade` prints no finding for a sitemap view with the fixed XML line.
 
 ## Tradeoffs & risks
@@ -53,4 +53,4 @@ No part of it can come from a user, but the check reports "Unescaped output … 
 
 ## How to work on this
 
-Start with [`docs/backlog/P3-2026-12-19-205841-unescaped-blade-reports-a-fixed-string.md`](P3-2026-12-19-205841-unescaped-blade-reports-a-fixed-string.md). A change to this package gets its tests: write them, run them, and break the new guard once. Run `public-scan --repo laravel-security-check --head-only` before the push, and open the PR to `dev`.
+Start with [`docs/backlog/P3-2026-12-19-205841-unescaped-blade-reports-a-fixed-string.md`](P3-2026-12-19-205841-unescaped-blade-reports-a-fixed-string.md). A change to this package gets its tests: write them, run them, and break the new guard once. Before the push, check that no file, commit message or PR text holds a local path, a secret or the name of a private application, and open the PR to `dev`.
